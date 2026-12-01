@@ -1,4 +1,7 @@
-use super::browser_cursor_grok::{append_grok_usage, decode_grok_usage, grok_request};
+use super::browser_cursor_grok::{
+    append_grok_usage, decode_grok_usage, grok_request, read_bounded_http_body,
+};
+use std::io::Cursor;
 use super::browser_cursor_probe::build_usage_summary_output;
 use crate::plugin_engine::runtime::MetricLine;
 use serde_json::{Value, json};
@@ -9,6 +12,24 @@ fn now() -> OffsetDateTime {
 }
 fn decode(value: Value) -> Result<Option<MetricLine>, &'static str> {
     decode_grok_usage(&serde_json::to_vec(&value).unwrap(), now())
+}
+
+#[test]
+fn browser_grok_rejects_oversized_or_unbounded_response_bodies() {
+    let payload = br#"{"usagePercent":0,"includedLimitZero":false}"#;
+    assert_eq!(
+        read_bounded_http_body(&mut Cursor::new(payload), Some(payload.len() as u64), 1024)
+            .unwrap(),
+        payload.to_vec(),
+    );
+    assert_eq!(
+        read_bounded_http_body(&mut Cursor::new(payload), Some(2 * 1024 * 1024), 1024),
+        Err("response too large"),
+    );
+    assert_eq!(
+        read_bounded_http_body(&mut Cursor::new(vec![b'x'; 1025]), None, 1024),
+        Err("response too large"),
+    );
 }
 
 #[test]
