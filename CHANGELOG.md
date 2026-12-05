@@ -4,6 +4,28 @@
 
 暂无。
 
+## v0.6.54
+
+### Changes
+
+- 移除 Antigravity 插件。升级后，应用和命令行都会停止查询 Antigravity 额度。 ([#289](https://github.com/cogine-ai/OpenUsageCN/pull/289)) by @lc708
+
+### Bug Fixes
+
+- 修复 Cursor Desktop 和 CLI 合并账号的预付余额，避免把仍有余额的账号显示成零。 ([#289](https://github.com/cogine-ai/OpenUsageCN/pull/289)) by @lc708
+
+### 下载说明
+
+Windows 安装包未做 Authenticode 签名，可能触发 SmartScreen 警告，也可能被企业策略或 Smart App Control 阻止运行。请使用同一 Release 提供的 SHA-256 文件校验安装包。
+缺少 WebView2 Runtime 的电脑需要联网完成安装。
+
+### Changelog
+
+**Full Changelog** [v0.6.53...v0.6.54](https://github.com/cogine-ai/OpenUsageCN/compare/v0.6.53...v0.6.54)
+
+- [2e96868](https://github.com/cogine-ai/OpenUsageCN/commit/2e96868b295502cb366fd225d1dc84d49a696799) 移除 Antigravity 额度查询并修复 Cursor 预付余额 by @lc708
+- [1939519](https://github.com/cogine-ai/OpenUsageCN/commit/1939519d82aa0c6f3906da12c034cd96a42efeea) 补充额度改动的前后截图 by @lc708
+
 ## v0.6.53
 
 ### New Features
