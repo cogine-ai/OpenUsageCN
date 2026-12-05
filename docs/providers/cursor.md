@@ -16,7 +16,7 @@
 
 | Metric | Source field | Scope | Format | Notes |
 |---|---|---|---|---|
-| Credits | `GetCreditGrantsBalance` + `/api/auth/stripe.customerBalance` | overview | dollars | Combined total: active grant total + Stripe prepaid balance (negative `customerBalance`). Used stays based on grant usage. |
+| Credits | Merged account prepaid balance, or credit grants plus Stripe balance for other Desktop/CLI accounts | overview | dollars | The merged-account row shows the remaining balance. The legacy bar shows combined credits, with usage based on the grant. |
 | Total usage | `planUsage.totalPercentUsed` | overview | percent (individual) / dollars (team) | Falls back to `totalSpend / limit * 100` (or `(limit - remaining) / limit * 100` without spend) when `totalPercentUsed` is not finite. Free/individual payloads observed on 2026-03-06 may omit `limit`; plugin uses `totalPercentUsed` directly in that case. Team accounts use dollars format and still require `limit`. |
 | Cursor Models | `planUsage.autoPercentUsed` | overview + detail | percent | Cursor model pool; omitted when missing or non-finite |
 | Other Models | `planUsage.apiPercentUsed` | overview + detail | percent | Third-party model pool; omitted when missing or non-finite |
@@ -29,8 +29,7 @@ For legacy plans, the overview shows the individual model pools and Grok Bot sep
 are available, their percentage Total is omitted there to avoid repeating the same information.
 Team dollar budgets and accounts without both pools retain Total. The detail page labels it **Monthly Total**;
 it remains the provider-reported total, not a sum or average of the displayed percentages.
-Grok Bot weekly usage is never added to monthly Total. Credits, legacy Requests and on-demand
-spending keep their existing meanings. The tray's primary metric selection is unchanged.
+Grok Bot weekly usage, credits and on-demand spending are separate from monthly Total.
 
 The underlying resource keys `autoUsage`, `apiUsage` and `totalUsage` remain stable for CLI and
 Local HTTP API consumers. Grok Bot adds `grokBotUsage`. The Auto routing mode can use different
@@ -55,6 +54,19 @@ does not assume a 30-day duration or invent the cycle's end date from it.
 Billing duration is shown only when Cursor supplies valid start and end dates. A reported end
 date can still be shown on its own, but it does not prove the duration or the billing cycle start.
 
+### Merged Account Prepaid Balance
+
+For a Desktop or CLI connection, Cursor confirms that the account is merged through
+`GetPlanInfo.isMerged`. The app reads that account's remaining prepaid balance from
+`GetComplatCreditBalance.usdRemainingCents` and shows it as **Credits**, including a zero balance.
+Pending transfers and monthly spending are separate. If the balance cannot be read, **Credits**
+shows **Unavailable** while other verified readings remain visible. If both quota and billing data
+are unavailable, refresh reports that Cursor billing data is unavailable.
+
+The app shows the prepaid balance as text because Cursor only reports the amount remaining.
+It appears in the app and `/v1/usage`. The CLI and `/v1/limits` continue to expose measurable limits.
+Chrome and Arc connections currently show included quota and additional usage when available.
+
 ### Unified Personal Monthly Spending
 
 For Desktop/CLI and browser connections, additional monthly spending uses the selected account's
@@ -74,7 +86,8 @@ monthly dates; a zero cap produces spend-only text without a numeric limit. Shar
 and explicit request quotas keep their existing priority. Additional spending never changes
 Model Usage history or adds historical charged amounts to the current monthly reading.
 If no included or legacy request quota is reported, a verified current-user monthly reading can
-stand alone as a partial result with only `On-demand` and `Billing Scope`; no included allowance is invented.
+stand alone as a partial result with `On-demand` and `Billing Scope`. A verified merged-account
+prepaid balance can also appear on its own when no included quota is reported.
 For Desktop/CLI, this partial result applies only to the non-request-based branch with an explicitly
 enabled, otherwise valid base response and no `planUsage`. Enterprise and Team request-based flows
 retain Requests priority and their existing failure behavior; monthly spending does not recover

@@ -69,48 +69,6 @@ fn line<'a>(value: &'a Value, label: &str) -> &'a Value {
 }
 
 #[test]
-fn antigravity_production_bundle_reads_distinct_summary_windows_in_quickjs() {
-    let result = probe(
-        "antigravity",
-        r#"
-      ctx.host.fs.exists=path=>path==='/synthetic/plugin/auth.json';
-      ctx.host.fs.readText=path=>{
-        if(path!=='/synthetic/plugin/auth.json')return denied();
-        return JSON.stringify({accessToken:'synthetic-antigravity-token',expiresAtMs:Date.now()+3600000});
-      };
-      ctx.host.ls.discover=denied;
-      ctx.host.http.request=options=>{
-        calls.push(options.url);
-        if(options.headers.Authorization!=='Bearer synthetic-antigravity-token')return denied();
-        if(options.url.endsWith(':loadCodeAssist'))return reply({cloudaicompanionProject:'synthetic-project',paidTier:{name:'Synthetic Plan'}});
-        if(!options.url.endsWith(':retrieveUserQuotaSummary')||JSON.parse(options.bodyText).project!=='synthetic-project')return denied();
-        const production=options.url.startsWith('https://cloudcode-pa.');
-        return reply({groups:[{buckets:production?
-          [{bucketId:'gemini-5h',remainingFraction:0.8}]:
-          [{bucketId:'gemini-5h',remainingFraction:0.1},{bucketId:'gemini-weekly',remainingFraction:0.6},{bucketId:'3p-5h',remainingFraction:0},{bucketId:'3p-weekly',remainingFraction:0.5}]
-        },{displayName:'Gemini 4 Argon',buckets:[{bucketId:'separate-argon',window:'weekly',remainingFraction:0.7}]}]});
-      };
-    "#,
-    );
-    assert_eq!(result["output"]["plan"], "Synthetic Plan");
-    assert_eq!(line(&result, "Gemini")["used"], 20);
-    assert_eq!(line(&result, "Gemini")["periodDurationMs"], 18_000_000);
-    assert_eq!(line(&result, "Gemini Weekly")["used"], 40);
-    assert_eq!(
-        line(&result, "Gemini Weekly")["periodDurationMs"],
-        604_800_000
-    );
-    assert_eq!(line(&result, "Claude")["used"], 100);
-    assert_eq!(
-        line(&result, "Claude Weekly")["periodDurationMs"],
-        604_800_000
-    );
-    assert_eq!(line(&result, "Argon Weekly")["used"], 30);
-    assert_eq!(result["output"]["lines"].as_array().unwrap().len(), 5);
-    assert_eq!(result["calls"].as_array().unwrap().len(), 3);
-}
-
-#[test]
 fn openrouter_production_bundle_completes_management_pages_without_activity_in_quickjs() {
     let result = probe(
         "openrouter",
@@ -211,22 +169,6 @@ fn perplexity_production_bundle_keeps_personal_org_and_cap_credits_separate_in_q
         "credits"
     );
     assert_eq!(result["calls"].as_array().unwrap().len(), 1);
-}
-
-#[test]
-fn antigravity_subscription_failure_reaches_the_host_as_actionable_text() {
-    let error = probe_result("antigravity", r#"
-      ctx.host.fs.exists=path=>path==='/synthetic/plugin/auth.json';
-      ctx.host.fs.readText=()=>JSON.stringify({accessToken:'synthetic-token',expiresAtMs:Date.now()+3600000});
-      ctx.host.http.request=options=>options.url.endsWith(':loadCodeAssist')?
-        reply({cloudaicompanionProject:'synthetic-project'}):
-        reply({error:{details:[{reason:'SUBSCRIPTION_REQUIRED'}],message:'PRIVATE_RESPONSE'}},403);
-    "#).unwrap_err();
-    assert_eq!(
-        error,
-        "Google reports no Antigravity quota subscription for this project."
-    );
-    assert!(!error.contains("PRIVATE_RESPONSE"));
 }
 
 #[test]

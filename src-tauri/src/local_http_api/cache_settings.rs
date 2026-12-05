@@ -49,7 +49,7 @@ pub(super) fn enabled_plugin_ids_ordered(state: &CacheState) -> Vec<String> {
     let mut ordered = Vec::new();
     let mut seen = HashSet::new();
     for id in settings_order.iter().chain(&state.known_plugin_ids) {
-        if seen.insert(id.clone()) {
+        if state.known_plugin_ids.contains(id) && seen.insert(id.clone()) {
             ordered.push(id.clone());
         }
     }

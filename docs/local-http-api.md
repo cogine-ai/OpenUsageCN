@@ -55,13 +55,12 @@ Example:
 
 The Windows MVP reports sixteen known providers: Codex, BigModel CN, OpenAI API, OpenRouter, Z.ai, DeepSeek, Moonshot, Ollama Cloud, Doubao, xAI, Claude Platform, WorkBuddy, Trae CN, LiteLLM, SiliconFlow, and Muse Code.
 
-New Antigravity quota pools remain separate numeric resources: `geminiSession`, `geminiWeekly`,
-`claude` (the existing Claude session key), `claudeWeekly` and `argonWeekly`. Only confirmed
-recurring buckets expose their five-hour or weekly duration; legacy unknown periods do not claim one.
 MiniMax China Web may return `session` and `weekly`; an Unlimited lane is display text, not zero usage.
 Perplexity website subscription resources (`subscriptionCredits`, `purchasedCredits`,
 `promotionalCredits`, `organizationCredits`) are distinct from desktop/API credits.
 They retain the service's credit units; a member cap is not an organization balance.
+
+Antigravity is unavailable through the API. Requests scoped to `antigravity` return `404`.
 
 Server Reports are separate on-demand data and are not exposed by these cached quota routes.
 OpenRouter's displayed management-Key aggregates and BYOK text are not silently converted into a
@@ -193,6 +192,8 @@ Cursor shared plans publish the confirmed shared allowance as `weekly`, in perce
 for that reading; the same shared pool is not duplicated as `grokBotUsage`. Legacy plans retain
 their existing keys, and the independent Grok Bot allowance remains `grokBotUsage`. Existing
 credits and on-demand spending stay separate. A missing shared quota is omitted, not reported as zero.
+For a merged Cursor Desktop or CLI account, the prepaid balance is a text reading in `/v1/usage`.
+The numeric `credits` resource in `/v1/limits` applies to the legacy credits bar.
 
 If a refresh fails for the same selected account, the last successful provider snapshot remains available and a redacted entry may appear in `errors`. If the selected account changes or its stored snapshot is unreadable, the previous account's projection is removed so it cannot be shown as the new account. If the account registry itself is unavailable, the last projection remains available with an error. Consumers should use numeric fields instead of parsing text from `/v1/usage`.
 
@@ -207,7 +208,6 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `alibaba-coding-plan` | `session`, `weekly`, `monthly` |
 | `alibaba-token-plan` | `tokenQuota` |
 | `amp` | `free`, `other`, `orb` |
-| `antigravity` | `geminiPro`, `geminiFlash`, `claude`, `geminiSession`, `geminiWeekly`, `claudeWeekly`, `argonWeekly` |
 | `bigmodel-cn` | `session`, `weekly`, `webSearches` |
 | `claude` | `session`, `weekly`, `sonnet`, `claudeDesign`, `extraUsage`, `fable` |
 | `codex` | `session`, `weekly`, `spark`, `sparkWeekly`, `codeReview` |

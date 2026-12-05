@@ -64,7 +64,7 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
     const alternatives = keys.length > 1 && keys.every((field) => field.visibleWhen?.field === keys[0].visibleWhen?.field && field.visibleWhen)
     const credentialField = /team id/i.test(message) ? capabilities?.config?.fields.find((field) => field.id === "teamId") : /cookie/i.test(message) ? secrets.find((field) => /cookie/i.test(field.id)) : alternatives ? undefined : keys[0] ?? secrets[0]
     const action = localReadFailure || claudeLocalLogin || kind === "permission" ? "local" : ["credentials", "login"].includes(kind)
-      ? secrets.length ? "config" : capabilities?.accountSupport ? "accounts" : ["claude", "codex", "kimi", "factory", "opencode-go", "copilot", "grok", "gemini", "kiro", "amp", "antigravity", "perplexity"].includes(providerId ?? "") ? "local" : "retry"
+      ? secrets.length ? "config" : capabilities?.accountSupport ? "accounts" : ["claude", "codex", "kimi", "factory", "opencode-go", "copilot", "grok", "gemini", "kiro", "amp", "perplexity"].includes(providerId ?? "") ? "local" : "retry"
       : "retry"
     return { kind, title, advice, diagnostic, action, focusField: credentialField?.id,
       actionLabel: action === "config" ? kind === "login" ? "更新凭据" : "连接账号" : action === "accounts" ? "重新连接" : action === "local" ? localReadFailure ? "检查读取权限" : kind === "permission" ? "检查账号权限" : "连接本机账号" : "重试" }

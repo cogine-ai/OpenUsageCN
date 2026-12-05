@@ -370,7 +370,7 @@ fn load_cli_plugins(app_data_dir: &Path) -> Vec<LoadedPlugin> {
             return loaded;
         }
     }
-    plugin_engine::manifest::load_plugins_from_dir(&app_data_dir.join("plugins"))
+    plugin_engine::load_active_plugins_from_dir(&app_data_dir.join("plugins"))
 }
 
 fn app_data_dir() -> Option<PathBuf> {

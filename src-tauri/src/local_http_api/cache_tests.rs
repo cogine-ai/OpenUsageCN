@@ -319,6 +319,33 @@ fn enabled_providers_read_preferences_from_a_separate_settings_directory() {
 
 #[test]
 #[serial]
+fn removed_provider_settings_cannot_expose_its_cached_usage() {
+    let dir = temp_dir("retired-provider-cache");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(SETTINGS_FILE_NAME),
+        r#"{"plugins":{"order":["antigravity","codex"],"disabled":[]}}"#,
+    )
+    .unwrap();
+    save_cache(
+        &dir,
+        &HashMap::from([
+            ("antigravity".into(), make_snapshot("antigravity", "Antigravity")),
+            ("codex".into(), make_snapshot("codex", "Codex")),
+        ]),
+    )
+    .expect("save fixture cache");
+    init(&dir, vec!["codex".into()], "test".into());
+
+    assert_eq!(enabled_provider_ids(), ["codex"]);
+    let snapshots = enabled_snapshots_ordered(&cache_state().lock().unwrap());
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(snapshots[0].provider_id, "codex");
+    assert!(load_cache(&dir).contains_key("antigravity"));
+}
+
+#[test]
+#[serial]
 fn cache_successful_output_debounces_disk_writes() {
     let dir = temp_dir("debounced-cache");
     std::fs::create_dir_all(&dir).unwrap();

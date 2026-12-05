@@ -22,7 +22,6 @@ const LOCAL_STEPS: Record<string, { command?: string; step: string }> = {
   gemini: { command: "gemini", step: "在 Gemini CLI 中按提示完成登录。" },
   kiro: { step: "在 Kiro 中重新登录。" },
   amp: { step: "在 Amp Code 中重新登录。" },
-  antigravity: { step: "在 Antigravity 中重新登录。" },
   perplexity: { step: "在 Perplexity 应用中重新登录。" },
   cursor: { step: "在 Cursor 中登录，然后重新检查本机账号。" },
 }

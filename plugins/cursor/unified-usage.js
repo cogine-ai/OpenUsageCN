@@ -1,6 +1,33 @@
 (function () {
   const SUMMARY = "https://cursor.com/api/usage-summary"
   const STATUS = "https://cursor.com/api/dashboard/v2/usage-status?scope=user"
+  const TRANSFER_FIELDS = new Set([
+    "cursorCreditInFlightCents", "cursorCreditPendingCents", "cursorCreditRefundRequestedCents",
+  ])
+
+  function prepaidBalance(ctx, request) {
+    try {
+      const response = request()
+      if (response.status !== 200) throw new Error("request failed")
+      const balance = ctx.util.tryParseJson(response.bodyText)
+      if (!balance || typeof balance !== "object" || Array.isArray(balance) ||
+          Object.hasOwn(balance, "error") || Object.hasOwn(balance, "code")) {
+        throw new Error("invalid balance response")
+      }
+      // Connect JSON can omit a zero amount. Pending transfers are not spendable credits.
+      if (!Object.hasOwn(balance, "usdRemainingCents")) {
+        if (Object.keys(balance).every((key) => TRANSFER_FIELDS.has(key))) return "$0.00"
+        throw new Error("missing balance amount")
+      }
+      const raw = balance.usdRemainingCents
+      const cents = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw
+      if (!Number.isSafeInteger(cents) || cents < 0) throw new Error("invalid balance amount")
+      return "$" + (cents / 100).toFixed(2)
+    } catch (_) {
+      ctx.host.log.warn("Cursor prepaid balance is unavailable")
+      return null
+    }
+  }
 
   function personal(summary) {
     return summary && typeof summary.membershipType === "string" &&
@@ -62,5 +89,5 @@
     return output
   }
 
-  globalThis.__openusage_cursor_unified = { parse, enrich }
+  globalThis.__openusage_cursor_unified = { parse, enrich, prepaidBalance }
 })()
