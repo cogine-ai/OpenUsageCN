@@ -9,6 +9,7 @@
   const PLAN_URL = BASE_URL + "/aiserver.v1.DashboardService/GetPlanInfo"
   const REFRESH_URL = BASE_URL + "/oauth/token"
   const CREDITS_URL = BASE_URL + "/aiserver.v1.DashboardService/GetCreditGrantsBalance"
+  const PREPAID_CREDITS_URL = BASE_URL + "/aiserver.v1.DashboardService/GetComplatCreditBalance"
   const REST_USAGE_URL = "https://cursor.com/api/usage"
   const STRIPE_URL = "https://cursor.com/api/auth/stripe"
   const AUTH_ME_URL = "https://cursor.com/api/auth/me"
@@ -625,6 +626,32 @@
     }
   }
 
+  function legacyCreditsLine(ctx, accessToken) {
+    let grants = null
+    try {
+      const response = connectPost(ctx, CREDITS_URL, accessToken)
+      if (response.status >= 200 && response.status < 300) {
+        grants = ctx.util.tryParseJson(response.bodyText)
+      }
+    } catch (error) {
+      ctx.host.log.warn("credit grants fetch failed: " + String(error))
+    }
+
+    const stripeBalanceCents = fetchStripeBalance(ctx, accessToken) || 0
+    const hasGrants = grants && grants.hasCreditGrants === true
+    const grantTotalCents = hasGrants ? parseInt(grants.totalCents, 10) : 0
+    const grantUsedCents = hasGrants ? parseInt(grants.usedCents, 10) : 0
+    const validGrants = hasGrants && grantTotalCents > 0 && !isNaN(grantTotalCents) && !isNaN(grantUsedCents)
+    const combinedTotalCents = (validGrants ? grantTotalCents : 0) + stripeBalanceCents
+    if (!(combinedTotalCents > 0)) return null
+    return ctx.line.progress({
+      label: "Credits",
+      used: ctx.fmt.dollars(validGrants ? grantUsedCents : 0),
+      limit: ctx.fmt.dollars(combinedTotalCents),
+      format: { kind: "dollars" },
+    })
+  }
+
   function formatCursorPlan(ctx, planName) {
     const rawPlan = typeof planName === "string" ? planName.trim() : ""
     if (!rawPlan) return null
@@ -716,7 +743,7 @@
     )
   }
 
-  function probeCurrent(ctx, connectionTarget, captureToken) {
+  function probeCurrent(ctx, connectionTarget, captureBillingAccount) {
     const authState = loadAuthStateForConnection(ctx, connectionTarget)
     const isScopedProbe = connectionTarget !== undefined && connectionTarget !== null
     let leaseGeneration = isScopedProbe ? connectionTarget.credentialGeneration : null
@@ -837,7 +864,6 @@
 
     ctx.host.log.info("usage fetch succeeded")
 
-    captureToken(accessToken)
     const usage = ctx.util.tryParseJson(usageResp.bodyText)
     if (usage === null || typeof usage !== "object" || Array.isArray(usage) ||
         Object.prototype.hasOwnProperty.call(usage, "error") ||
@@ -847,11 +873,13 @@
 
     // Fetch plan info early (needed for request-based fallback detection)
     let planName = ""
+    let isMerged = false
     let planInfoUnavailable = false
     try {
       const planResp = connectPost(ctx, PLAN_URL, accessToken)
       if (planResp.status >= 200 && planResp.status < 300) {
         const plan = ctx.util.tryParseJson(planResp.bodyText)
+        isMerged = plan?.isMerged === true
         if (plan && plan.planInfo && plan.planInfo.planName) {
           planName = plan.planInfo.planName
         }
@@ -863,6 +891,7 @@
       planInfoUnavailable = true
       ctx.host.log.warn("plan info fetch failed: " + String(e))
     }
+    captureBillingAccount(accessToken, isMerged)
 
     const normalizedPlanName = typeof planName === "string"
       ? planName.toLowerCase()
@@ -933,45 +962,19 @@
             spend[key] != null && (typeof spend[key] !== "number" || !Number.isFinite(spend[key]) || spend[key] < 0)))) {
           throw "Usage response invalid. Try again later."
         }
-        return { plan: formatCursorPlan(ctx, planName), lines: [], requiresMonthlyUsage: true }
+        return { plan: formatCursorPlan(ctx, planName), lines: [], requiresBillingReading: true }
       }
       throw "No active Cursor subscription."
     }
-
-    let creditGrants = null
-    try {
-      const creditsResp = connectPost(ctx, CREDITS_URL, accessToken)
-      if (creditsResp.status >= 200 && creditsResp.status < 300) {
-        creditGrants = ctx.util.tryParseJson(creditsResp.bodyText)
-      }
-    } catch (e) {
-      ctx.host.log.warn("credit grants fetch failed: " + String(e))
-    }
-
-    const stripeBalanceCents = fetchStripeBalance(ctx, accessToken) || 0
 
     let plan = formatCursorPlan(ctx, planName)
 
     const lines = []
     const pu = usage.planUsage
 
-    // Credits first (if available) - highest priority primary metric
-    const hasCreditGrants = creditGrants && creditGrants.hasCreditGrants === true
-    const grantTotalCents = hasCreditGrants ? parseInt(creditGrants.totalCents, 10) : 0
-    const grantUsedCents = hasCreditGrants ? parseInt(creditGrants.usedCents, 10) : 0
-    const hasValidGrantData = hasCreditGrants &&
-      grantTotalCents > 0 &&
-      !isNaN(grantTotalCents) &&
-      !isNaN(grantUsedCents)
-    const combinedTotalCents = (hasValidGrantData ? grantTotalCents : 0) + stripeBalanceCents
-
-    if (combinedTotalCents > 0) {
-      lines.push(ctx.line.progress({
-        label: "Credits",
-        used: ctx.fmt.dollars(hasValidGrantData ? grantUsedCents : 0),
-        limit: ctx.fmt.dollars(combinedTotalCents),
-        format: { kind: "dollars" },
-      }))
+    if (!isMerged) {
+      const credits = legacyCreditsLine(ctx, accessToken)
+      if (credits) lines.push(credits)
     }
 
     // Total usage (always present) - fallback primary metric
@@ -1071,10 +1074,22 @@
   }
 
   function probe(ctx, connectionTarget) {
-    let selectedToken
-    const { requiresMonthlyUsage, ...output } = probeCurrent(ctx, connectionTarget, (token) => { selectedToken = token })
+    let selectedToken, isMerged
+    const { requiresBillingReading, ...output } = probeCurrent(ctx, connectionTarget, (token, merged) => {
+      selectedToken = token
+      isMerged = merged
+    })
     const enriched = __openusage_cursor_unified.enrich(ctx, output, buildSessionToken(ctx, selectedToken))
-    if (requiresMonthlyUsage && enriched.lines.length === 0) throw "No active Cursor subscription."
+    if (isMerged) {
+      const balance = __openusage_cursor_unified.prepaidBalance(ctx, () =>
+        connectPost(ctx, PREPAID_CREDITS_URL, selectedToken, 5000))
+      if (balance !== null || !requiresBillingReading || enriched.lines.length > 0) {
+        enriched.lines.unshift(ctx.line.text({ label: "Credits", value: balance ?? "Unavailable" }))
+      }
+    }
+    if (requiresBillingReading && enriched.lines.length === 0) {
+      throw isMerged ? "Cursor billing data is unavailable. Try again later." : "No active Cursor subscription."
+    }
     return enriched
   }
 

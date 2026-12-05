@@ -101,18 +101,6 @@ fn bundled_provider_limit_resource_keys_are_stable() {
         ("alibaba-coding-plan", &["monthly", "session", "weekly"][..]),
         ("alibaba-token-plan", &["tokenQuota"][..]),
         ("amp", &["free", "orb", "other"][..]),
-        (
-            "antigravity",
-            &[
-                "argonWeekly",
-                "claude",
-                "claudeWeekly",
-                "geminiFlash",
-                "geminiPro",
-                "geminiSession",
-                "geminiWeekly",
-            ][..],
-        ),
         ("claude-platform", &["apiCredit", "purchasedCredit"][..]),
         ("litellm", &["memberBudget", "personalBudget", "teamBudget"][..]),
         ("siliconflow", &[][..]),

@@ -91,13 +91,13 @@ describe("settings", () => {
     await expect(loadPluginSettings()).resolves.toEqual(settings)
   })
 
-  it("normalizes order + disabled against known plugins", () => {
+  it("normalizes order and disabled settings against known plugins, including after Antigravity is removed", () => {
     const plugins: PluginMeta[] = [
       { id: "a", name: "A", iconUrl: "", lines: [] },
       { id: "b", name: "B", iconUrl: "", lines: [] },
     ]
     const normalized = normalizePluginSettings(
-      { order: ["b", "b", "c"], disabled: ["c", "a"] },
+      { order: ["b", "b", "antigravity"], disabled: ["antigravity", "a"] },
       plugins
     )
     expect(normalized).toEqual({ order: ["b", "a"], disabled: ["a"] })

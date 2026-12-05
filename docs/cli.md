@@ -31,6 +31,12 @@ Without `--force`, snapshots newer than five minutes are reused. Missing or stal
 
 Codex and Claude local-log history is also detail-only. Reading or refreshing quota from the CLI never starts a local-history scan. In Codex details, choose **用量历史 → 本机估算 → 加载本机估算**; Claude keeps its **Load Local History** action.
 
+`openusage antigravity` returns an unknown-provider error. Use `/usage` in the Antigravity CLI to
+view that account's quota.
+
+Cursor's merged-account prepaid balance is shown in the app, while the CLI reports supported
+numeric limits for that account.
+
 For Ollama Cloud, `openusage ollama` and `openusage ollama --force` use the explicit primary from
 **Manage Accounts**, matching the menu bar and local API. The app's home page shows all connections
 independently; the CLI still returns or refreshes only that primary and never adds their allowances.

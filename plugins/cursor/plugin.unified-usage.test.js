@@ -15,8 +15,13 @@ function context(options = {}) {
   ctx.host.http.request.mockImplementation(({ url }) => {
     const ok = (data) => ({ status: 200, bodyText: JSON.stringify(data) })
     if (url.endsWith("GetCurrentPeriodUsage")) return { status: options.usageStatus ?? 200, bodyText: options.usageRaw ?? JSON.stringify(options.usage ?? { enabled: true, planUsage: { limit: 2000, totalSpend: 500, totalPercentUsed: 25 }, spendLimitUsage: { individualLimit: 1000, individualRemaining: 750 } }) }
-    if (url.endsWith("GetPlanInfo")) return ok({ planInfo: { planName: options.plan ?? "Pro" } })
+    if (url.endsWith("GetPlanInfo")) return ok({ isMerged: options.isMerged, planInfo: { planName: options.plan ?? "Pro" } })
     if (url.endsWith("/api/auth/me")) return ok({ sub: options.identity ?? subject })
+    if (url.endsWith("GetComplatCreditBalance")) return options.prepaidResponse ?? ok({
+      usdRemainingCents: "581149", cursorCreditPendingCents: "1300", cursorCreditInFlightCents: "200",
+    })
+    if (url.endsWith("GetCreditGrantsBalance")) return ok({ hasCreditGrants: true, usedCents: "200", totalCents: "500" })
+    if (url.endsWith("/api/auth/stripe")) return ok({ customerBalance: -400 })
     if (url.endsWith("GetSandUsageStatus")) return ok(options.sand ?? {})
     if (url.includes("/api/usage?")) return ok(options.legacy ?? {})
     if (url.endsWith("/api/usage-summary") || url.includes("/usage-status?")) {
@@ -43,6 +48,12 @@ async function probe(options) {
     for (const [request] of ctx.host.http.request.mock.calls) {
       if (request.url.endsWith("/api/usage-summary") || request.url.includes("/usage-status?")) {
         expect(request.headers.Cookie).toBe(expectedCookie)
+      }
+      if (request.url.endsWith("GetComplatCreditBalance")) {
+        expect(request).toMatchObject({
+          method: "POST", headers: { Authorization: "Bearer " + token, "Connect-Protocol-Version": "1" },
+          bodyText: "{}",
+        })
       }
     }
   }
@@ -142,5 +153,65 @@ describe("Cursor Unified Monthly Additional Spend", () => {
     target.credentialGeneration = options.invalidGeneration ? "0".repeat(64) : plugin.credentialGeneration(ctx, target)
     expect(() => plugin.probe(ctx, target)).toThrow(error)
     expect(ctx.host.http.request.mock.calls.some(([r]) => r.url.endsWith("/api/usage-summary") || r.url.includes("/usage-status?"))).toBe(false)
+  })
+})
+
+describe("Cursor Merged Account Prepaid Balance", () => {
+  beforeEach(() => { vi.resetModules(); delete globalThis.__openusage_plugin })
+
+  it.each(["cursor-desktop", "cursor-cli"])("shows only the selected %s account's reported prepaid balance", async (connectionKey) => {
+    const { output, ctx } = await probe({
+      connectionKey, unselectedSource: true, subject: "auth0|" + connectionKey, isMerged: true,
+      sand: { isUnified: true, includedLimitZero: false, usagePercent: 25, nextResetTimestampUtc: "2099-01-01T00:00:00Z" },
+    })
+    expect(output.lines.filter((line) => line.label === "Credits")).toEqual([{ type: "text", label: "Credits", value: "$5811.49" }])
+    expect(output.lines).toContainEqual(expect.objectContaining({ limitResourceKey: "weekly", used: 25 }))
+    expect(output.lines).toContainEqual(expect.objectContaining({ limitResourceKey: "onDemand", used: 0.93 }))
+    expect(ctx.host.http.request.mock.calls.filter(([request]) => request.url.endsWith("GetComplatCreditBalance"))).toHaveLength(1)
+    expect(ctx.host.http.request.mock.calls.some(([request]) => /GetCreditGrantsBalance|\/api\/auth\/stripe/.test(request.url))).toBe(false)
+  })
+
+  it.each([{}, { usdRemainingCents: 0 }, { usdRemainingCents: "0" }, { cursorCreditPendingCents: "50" }])(
+    "shows a zero balance for the Connect default and explicit zero: %o", async (balance) => {
+      const { output } = await probe({ isMerged: true, prepaidResponse: { status: 200, bodyText: JSON.stringify(balance) } })
+      expect(output.lines).toContainEqual({ type: "text", label: "Credits", value: "$0.00" })
+    },
+  )
+
+  it.each([
+    { status: 403, bodyText: "PRIVATE_BALANCE" },
+    { status: 200, bodyText: "PRIVATE_BALANCE" },
+    { status: 200, bodyText: '{"error":"PRIVATE_BALANCE"}' },
+    { status: 200, bodyText: '{"message":"PRIVATE_BALANCE"}' },
+    { status: 200, bodyText: '{"usdRemainingCents":null}' },
+    { status: 200, bodyText: '{"usdRemainingCents":"PRIVATE_BALANCE"}' },
+    { status: 200, bodyText: '{"usdRemainingCents":-1}' },
+  ])("isolates an unavailable balance from the other metrics: %o", async (prepaidResponse) => {
+    const { output, ctx } = await probe({ isMerged: true, prepaidResponse })
+    expect(output.lines).toContainEqual({ type: "text", label: "Credits", value: "Unavailable" })
+    expect(output.lines).toContainEqual(expect.objectContaining({ label: "Total usage", used: 25 }))
+    expect(ctx.host.log.warn).toHaveBeenCalledWith("Cursor prepaid balance is unavailable")
+    expect(JSON.stringify(ctx.host.log.warn.mock.calls)).not.toContain("PRIVATE_BALANCE")
+    expect(ctx.host.http.request.mock.calls.some(([request]) => /GetCreditGrantsBalance|\/api\/auth\/stripe/.test(request.url))).toBe(false)
+  })
+
+  it.each([undefined, false, "true"])("keeps the legacy calculation without confirmed account merge: %s", async (isMerged) => {
+    const { output, ctx } = await probe({ isMerged })
+    expect(output.lines).toContainEqual(expect.objectContaining({ type: "progress", label: "Credits", used: 2, limit: 9 }))
+    expect(ctx.host.http.request.mock.calls.some(([request]) => request.url.endsWith("GetComplatCreditBalance"))).toBe(false)
+  })
+
+  it("can show verified prepaid credits when no quota or monthly spending is returned", async () => {
+    const { output } = await probe({
+      isMerged: true, usage: { enabled: true }, summary: {},
+      prepaidResponse: { status: 200, bodyText: '{"usdRemainingCents":123}' },
+    })
+    expect(output.lines).toEqual([{ type: "text", label: "Credits", value: "$1.23" }])
+  })
+
+  it("reports a billing read error for a confirmed merged account when no reading is available", async () => {
+    await expect(probe({
+      isMerged: true, usage: { enabled: true }, summary: {}, prepaidResponse: { status: 503 },
+    })).rejects.toThrow("Cursor billing data is unavailable. Try again later.")
   })
 })

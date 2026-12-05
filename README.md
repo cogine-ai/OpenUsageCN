@@ -44,12 +44,11 @@ Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.
 - [**Alibaba Coding Plan**](docs/providers/alibaba-coding-plan.md)：5 小时、weekly、monthly coding plan quota
 - [**Alibaba Token Plan**](docs/providers/alibaba-token-plan.md)：token plan quota、remaining、expires
 - [**Amp**](docs/providers/amp.md)：免费额度、付费 Other/Orb 额度、奖励额度、credits
-- [**Antigravity**](docs/providers/antigravity.md)：Gemini、Claude 五小时与周额度、独立 Argon 周池
 - [**BigModel CN**](docs/providers/bigmodel-cn.md)：token/credit 计划的 session、weekly、web searches、设置页 API Key
 - [**Claude**](docs/providers/claude.md)：session、weekly、按模型区分的周额度、原币种 extra usage、按需加载本地 token 用量（ccusage）、可验证的 Team 席位、本机账号的浏览器连接补充
 - [**Codex**](docs/providers/codex.md)：5 小时、每周、代码审查、点数、手动重置、独立的 ChatGPT 服务端日报与本地日志历史
 - [**Copilot**](docs/providers/copilot.md)：premium、chat、completions
-- [**Cursor**](docs/providers/cursor.md)：credits、总用量、Cursor 3.27+ 加密登录读取、macOS 桌面授权、Chrome/Arc 独立刷新、Desktop/CLI/Chrome/Arc 多账号与完整身份隔离、月度或共享周额度、当前用户月度额外消费、Grok Bot、按模型用量、已知按量扣费、事件数和 CSV 导出
+- [**Cursor**](docs/providers/cursor.md)：Desktop/CLI 合并账号预付余额、总用量、Cursor 3.27+ 加密登录读取、macOS 桌面授权、Chrome/Arc 独立刷新、Desktop/CLI/Chrome/Arc 多账号与完整身份隔离、月度或共享周额度、当前用户月度额外消费、Grok Bot、按模型用量、已知按量扣费、事件数和 CSV 导出
 - [**DeepSeek**](docs/providers/deepseek.md)：按人民币或美元显示 API 余额、赠额和充值额
 - [**Doubao**](docs/providers/doubao.md)：火山引擎 Ark Coding Plan 与 Agent Plan 配额
 - [**Factory / Droid**](docs/providers/factory.md)：standard、premium tokens
@@ -77,6 +76,8 @@ Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.
 - [**WorkBuddy**](docs/providers/workbuddy.md)：账单 credits 总额、可用额、预留额及其中的奖励部分
 - [**Trae CN**](docs/providers/trae-cn.md)：国内站 Cookie 连接，显示服务端汇总的 credits 已用、总额与剩余
 - [**Muse Code**](docs/providers/muse.md)：Meta 设备码授权，显示当前账号的 session 和 weekly 配额
+
+OpenUsageCN 已停止查询 Antigravity 额度。请在 Antigravity 中查看，或在官方 CLI 使用 `/usage`。
 
 ## 参与项目
 

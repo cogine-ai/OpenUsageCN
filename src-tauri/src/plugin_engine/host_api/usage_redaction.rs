@@ -9,7 +9,9 @@ pub(super) fn response_body(plugin: &str, path: &str, body: &str) -> Option<Stri
         return Some("[REDACTED PROVIDER AUTH RESPONSE]".into());
     }
     let private_usage = match plugin {
-        "cursor" => endpoint.ends_with("/api/usage-summary") || endpoint.ends_with("/api/dashboard/v2/usage-status"),
+        "cursor" => endpoint.ends_with("/api/usage-summary")
+            || endpoint.ends_with("/api/dashboard/v2/usage-status")
+            || endpoint == "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance",
         "claude" => endpoint.ends_with("/api/oauth/usage"),
         "synthetic" => endpoint == "https://api.synthetic.new/v2/quotas",
         "zai" => endpoint == "https://api.z.ai/api/biz/customer-package-reset/list",
@@ -92,6 +94,7 @@ mod tests {
         for (provider, url) in [
             ("cursor", "https://cursor.com/api/usage-summary"),
             ("cursor", "https://cursor.com/api/dashboard/v2/usage-status?scope=user"),
+            ("cursor", "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance"),
             ("claude", "https://api.anthropic.com/api/oauth/usage"),
             ("synthetic", "https://api.synthetic.new/v2/quotas"),
             ("kiro", "https://codewhisperer.us-east-1.amazonaws.com/"),
@@ -268,26 +271,8 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_project_identity_is_hidden_on_both_assist_hosts() {
-        for host in [
-            "cloudcode-pa.googleapis.com",
-            "daily-cloudcode-pa.googleapis.com",
-        ] {
-            let logged = redact_plugin_http_response_body(
-                "antigravity",
-                &format!("https://{host}/v1internal:loadCodeAssist"),
-                r#"{"cloudaicompanionProject":{"id":"private-project"},"currentTier":{"id":"pro"}}"#,
-            );
-            assert!(!logged.contains("private-project"));
-            assert!(logged.contains("pro"));
-        }
-        let request = super::super::redact_body(r#"{"project":"private-project-1234567890"}"#);
-        assert!(!request.contains("private-project-1234567890"));
-    }
-
-    #[test]
     fn endpoint_redaction_keeps_generic_secret_protection_and_numeric_usage() {
-        let body = r#"{"data":[{"hash":"private-key-hash","api_key":"synthetic-api-key-private","access_token":"synthetic-token-private","email":"private-reader@example.invalid","usage":42.5,"requests":12}]}"#;
+        let body = r#"{"data":[{"hash":"private-key-hash","api_key":"synthetic-api-key-private","access_token":"synthetic-token-private","email":"private-reader@example.invalid","project":"private-project-1234567890","usage":42.5,"requests":12}]}"#;
         for endpoint in ["keys", "activity"] {
             let logged = redact_plugin_http_response_body(
                 "openrouter",
@@ -299,6 +284,7 @@ mod tests {
                 "synthetic-api-key-private",
                 "synthetic-token-private",
                 "private-reader@example.invalid",
+                "private-project-1234567890",
             ] {
                 assert!(
                     !logged.contains(secret),

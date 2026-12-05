@@ -11,7 +11,7 @@ use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-const RETIRED_BUNDLED_PLUGIN_IDS: &[&str] = &["windsurf"];
+const RETIRED_PLUGIN_DIRS_TO_REMOVE: &[&str] = &["windsurf"];
 const PLUGIN_INSTALL_LOCK_FILE: &str = ".plugin-install.lock";
 #[cfg(any(target_os = "windows", test))]
 const WINDOWS_MVP_PLUGIN_IDS: &[&str] = &[
@@ -155,7 +155,7 @@ fn lock_plugin_file(_file: &File) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-fn load_active_plugins_from_dir(plugins_dir: &Path) -> Vec<LoadedPlugin> {
+pub(crate) fn load_active_plugins_from_dir(plugins_dir: &Path) -> Vec<LoadedPlugin> {
     manifest::load_plugins_from_dir(plugins_dir)
         .into_iter()
         .filter(|plugin| !is_retired_bundled_plugin_id(&plugin.manifest.id))
@@ -163,7 +163,7 @@ fn load_active_plugins_from_dir(plugins_dir: &Path) -> Vec<LoadedPlugin> {
 }
 
 fn is_retired_bundled_plugin_id(id: &str) -> bool {
-    RETIRED_BUNDLED_PLUGIN_IDS.contains(&id)
+    id == "antigravity" || RETIRED_PLUGIN_DIRS_TO_REMOVE.contains(&id)
 }
 
 #[cfg(test)]
@@ -231,7 +231,7 @@ fn is_dir_empty(path: &Path) -> bool {
 }
 
 fn remove_retired_bundled_plugins(install_dir: &Path) {
-    for id in RETIRED_BUNDLED_PLUGIN_IDS {
+    for id in RETIRED_PLUGIN_DIRS_TO_REMOVE {
         let plugin_dir = install_dir.join(id);
         if !plugin_dir.is_dir() || !plugin_dir_has_id(&plugin_dir, id) {
             continue;
@@ -451,6 +451,30 @@ mod tests {
 
         assert!(mismatched_dir.exists());
         assert!(plugins.is_empty());
+    }
+
+    #[test]
+    fn antigravity_is_excluded_from_plugin_loading_and_its_files_are_preserved() {
+        let root = TempDir::new("retired-antigravity");
+        let app_data_dir = root.path().join("app-data");
+        let install_dir = app_data_dir.join("plugins");
+        let resource_dir = root.path().join("resources");
+        let bundled_dir = resource_dir.join("bundled_plugins");
+        write_plugin(&install_dir, "antigravity", "Antigravity");
+        write_plugin(&bundled_dir, "devin", "Devin");
+        let provider_data_dir = app_data_dir.join("plugins_data/antigravity");
+        fs::create_dir_all(&provider_data_dir).expect("create provider data directory");
+        let stored_data = provider_data_dir.join("existing-data.json");
+        fs::write(&stored_data, "{}").expect("save old provider data");
+
+        let (_, installed_plugins) = initialize_installed_plugins(&app_data_dir, &resource_dir);
+        let fallback_plugins = load_active_plugins_from_dir(&install_dir);
+        for plugins in [installed_plugins, fallback_plugins] {
+            let ids: Vec<_> = plugins.iter().map(|plugin| plugin.manifest.id.as_str()).collect();
+            assert_eq!(ids, ["devin"]);
+        }
+        assert!(install_dir.join("antigravity/plugin.js").is_file());
+        assert_eq!(fs::read_to_string(stored_data).unwrap(), "{}");
     }
 }
 
