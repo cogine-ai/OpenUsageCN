@@ -354,6 +354,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "newer");
         let _ = std::fs::remove_dir_all(dir);
     }
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn recognizes_transient_windows_replace_errors() {
+        use std::io;
+        assert!(is_transient_windows_replace_error(&io::Error::from_raw_os_error(5)));
+        assert!(is_transient_windows_replace_error(&io::Error::from_raw_os_error(32)));
+        assert!(is_transient_windows_replace_error(&io::Error::from_raw_os_error(33)));
+        assert!(!is_transient_windows_replace_error(&io::Error::from_raw_os_error(2)));
+    }
+
     #[test]
     fn expired_conditional_save_never_replaces_credentials_and_removes_staging_file() {
         let directory = tempfile::tempdir().unwrap();
