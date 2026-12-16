@@ -2,6 +2,8 @@
 
 在设置中启用 Xiaomi MiMo，选择查询来源并填入对应的密钥。套餐密钥可从 [Token Plan](https://mimo.mi.com/platform/token-plan) 获取。
 
+升级后，MiMo 默认关闭。首次打开新版应用前运行 `openusage` 或 `openusage --force`，也不会自动查询 MiMo。
+
 | 来源 | 所需凭据 | 显示内容 |
 | --- | --- | --- |
 | 中国套餐 | 中国集群的 `tp-` 密钥 | 套餐积分和有效期 |

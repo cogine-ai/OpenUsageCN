@@ -39,7 +39,8 @@ pub(super) fn enabled_plugin_ids_ordered(state: &CacheState) -> Vec<String> {
     let (settings_order, disabled, has_settings) = read_plugin_settings(&state.settings_data_dir);
     let default_enabled: HashSet<&str> = DEFAULT_ENABLED_PLUGINS.iter().copied().collect();
     let is_enabled = |id: &str| {
-        if id == crate::manual_usage::ANTIGRAVITY {
+        // The CLI can run before the upgraded app saves the new providers as disabled.
+        if matches!(id, crate::manual_usage::ANTIGRAVITY | "mimo") {
             return settings_order.iter().any(|saved| saved == id) && !disabled.contains(id);
         }
         if has_settings {
@@ -57,4 +58,36 @@ pub(super) fn enabled_plugin_ids_ordered(state: &CacheState) -> Vec<String> {
         }
     }
     ordered.into_iter().filter(|id| is_enabled(id)).collect()
+}
+
+#[test]
+#[serial_test::serial]
+fn mimo_stays_out_of_upgrade_batches_until_enabled_in_settings() {
+    use super::cache;
+    let dir = tempfile::tempdir().unwrap();
+    cache::init_with_catalog(
+        dir.path(),
+        dir.path(),
+        vec!["codex".into(), "mimo".into()],
+        vec![],
+        "test".into(),
+    );
+    let settings = dir.path().join(SETTINGS_FILE_NAME);
+    for (saved, expected) in [
+        (
+            r#"{"plugins":{"order":["codex"],"disabled":[]}}"#,
+            vec!["codex"],
+        ),
+        (
+            r#"{"plugins":{"order":["mimo","codex"],"disabled":[]}}"#,
+            vec!["mimo", "codex"],
+        ),
+        (
+            r#"{"plugins":{"order":["mimo","codex"],"disabled":["mimo"]}}"#,
+            vec!["codex"],
+        ),
+    ] {
+        std::fs::write(&settings, saved).unwrap();
+        assert_eq!(cache::enabled_provider_ids(), expected);
+    }
 }
