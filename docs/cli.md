@@ -34,7 +34,9 @@ Codex and Claude local-log history is also detail-only. Reading or refreshing qu
 Antigravity is an exception. Enable it in Settings first. Use `openusage antigravity-cli`
 to read the last snapshot or `openusage antigravity-cli --force` to request a live reading
 from [the official CLI](providers/antigravity.md). Missing or expired snapshots never trigger an
-automatic call. Global `--force` and `guard` only read the cache for this provider. Do not schedule
+automatic call. Global `--force` and `guard` only read the cache for this provider. Its five windows
+are specific to model groups, so `guard` returns `window_unavailable` for generic session or
+weekly checks. Read the individual resource keys with `openusage antigravity-cli`. Do not schedule
 live readings. The retired `antigravity` identifier is still unavailable.
 
 Cursor's merged-account prepaid balance is shown in the app, while the CLI reports supported

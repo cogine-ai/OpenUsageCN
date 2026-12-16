@@ -117,6 +117,9 @@ export function ProviderCard({
     stopAfterMs: cooldownRemainingMs > 0 && !hasResetCountdown ? cooldownRemainingMs : null,
   })
 
+  // Manual snapshots may outlive many refresh cycles. Use the same five-minute
+  // freshness window as the local limits API before estimating future usage.
+  const staleQuota = Boolean(error) || (manualOnly && lastUpdatedAt != null && now - lastUpdatedAt >= 300_000)
   const inCooldown = !error && lastManualRefreshAt
     ? now - lastManualRefreshAt < REFRESH_COOLDOWN_MS
     : false
@@ -290,8 +293,8 @@ export function ProviderCard({
                       onResetTimerDisplayModeToggle={onResetTimerDisplayModeToggle}
                       now={now}
                       refreshing={isRefreshingWithData}
-                      stale={Boolean(error)}
-                      lastUpdatedAt={lastUpdatedAt}
+                      stale={staleQuota}
+                      lastUpdatedAt={manualOnly ? undefined : lastUpdatedAt}
                     />
                   ))}
                 </div>
@@ -307,8 +310,8 @@ export function ProviderCard({
                       onResetTimerDisplayModeToggle={onResetTimerDisplayModeToggle}
                       now={now}
                       refreshing={isRefreshingWithData}
-                      stale={Boolean(error)}
-                      lastUpdatedAt={lastUpdatedAt}
+                      stale={staleQuota}
+                      lastUpdatedAt={manualOnly ? undefined : lastUpdatedAt}
                     />
                   ))}
                 </Fragment>

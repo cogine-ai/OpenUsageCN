@@ -8,7 +8,7 @@ OpenUsageCN 在 macOS 上通过官方 [Antigravity CLI](https://antigravity.goog
 2. 在 OpenUsageCN 设置中启用 **Antigravity**。
 3. 单独刷新 **Antigravity**。应用会执行 `agy usage --json`。登录和额度查询由官方 CLI 处理，插件无需填写密钥或读取登录凭据。
 
-启动应用、启用服务、后台更新和刷新全部都不会执行查询。已有读数显示上次查询的时间。手动快照不参与用量预测提醒或闲置提醒。切换 CLI 账号后，请重新单独刷新，确认看到的是当前账号的额度。
+启动应用、启用服务、后台更新和刷新全部都不会执行查询。已有读数显示上次查询的时间。超过 5 分钟的快照保留读数，并停止预测。手动快照不参与用量预测提醒或闲置提醒。切换 CLI 账号后，请重新单独刷新，确认看到的是当前账号的额度。
 
 使用 [OpenUsageCN 命令行](../cli.md)时，`openusage antigravity-cli` 只读缓存。启用服务后，`openusage antigravity-cli --force` 可单独查询最新额度。
 
