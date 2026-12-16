@@ -15,6 +15,8 @@ pub(crate) fn config_fields(
     id: &str,
 ) -> Result<Vec<crate::plugin_engine::manifest::PluginConfigField>, String> {
     let raw = match id {
+        "mimo" => include_str!("../../plugins/mimo/plugin.json"),
+        "opencode-go" => include_str!("../../plugins/opencode-go/plugin.json"),
         "claude-platform" => include_str!("../../plugins/claude-platform/plugin.json"),
         "workbuddy" => include_str!("../../plugins/workbuddy/plugin.json"),
         "trae-cn" => include_str!("../../plugins/trae-cn/plugin.json"),
@@ -33,9 +35,13 @@ pub(crate) fn config_fields(
 }
 
 pub(crate) fn required_environment<'a>(
+    id: &str,
     fields: &'a [crate::plugin_engine::manifest::PluginConfigField],
     values: &HashMap<String, Value>,
 ) -> Vec<&'a str> {
+    if id == "opencode-go" && !values.contains_key("apiKey") {
+        return vec!["XDG_DATA_HOME", "OPENCODE_DB"];
+    }
     fields
         .iter()
         .filter(|field| {
@@ -53,7 +59,37 @@ pub(crate) fn required_environment<'a>(
 pub(crate) fn supports(id: &str) -> bool {
     matches!(
         id,
-        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro"
+        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro" | "opencode-go" | "mimo"
+    )
+}
+
+/// Check a replacement against Go before publishing credentials or invalidating the old account.
+pub(crate) fn save_go_key(
+    plugin: &LoadedPlugin,
+    dir: &PathBuf,
+    version: &str,
+    key: &str,
+    batches: &crate::probe_batches::LatestProbeBatches,
+    clear_snapshot: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let id = "opencode-go";
+    let fields = config_fields(id)?;
+    let expected = crate::provider_config::resolved_values_from_disk(id, &fields)?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let values = HashMap::from([("apiKey".to_string(), Value::String(key.to_string()))]);
+    host_api::register_secret_for_redaction(key);
+    let output = runtime::run_probe_with_configuration(plugin, dir, version, &values, deadline);
+    if runtime::probe_error_message(&output).is_some()
+        || !output.lines.iter().any(|line| matches!(line, runtime::MetricLine::Progress { .. }))
+    {
+        log::warn!("OpenCode Go replacement key failed quota verification");
+        return Err("无法验证 Go API Key，请检查连接和订阅。".into());
+    }
+    batches.with_connection_commit(
+        id,
+        &format!("config-{}", uuid::Uuid::new_v4()),
+        || crate::provider_config::save_login_values(id, &fields, &expected, values, deadline, clear_snapshot),
+        |_| {},
     )
 }
 
@@ -78,7 +114,7 @@ fn environment(
         .as_ref()
         .map(|c| c.fields.as_slice())
         .unwrap_or_default();
-    let names = required_environment(fields, values);
+    let names = required_environment(&plugin.manifest.id, fields, values);
     if names
         .iter()
         .any(|n| !host_api::is_env_var_allowed_for_plugin(&plugin.manifest.id, n))

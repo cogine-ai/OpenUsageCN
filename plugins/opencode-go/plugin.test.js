@@ -41,6 +41,28 @@ describe("opencode-go plugin", () => {
     vi.useRealTimers();
   });
 
+  it("prefers a configured Go key without touching the local login", async () => {
+    const ctx = makeCtx();
+    ctx.host.config.get.mockReturnValue(" new-go-key ");
+    respond(ctx);
+    const plugin = await loadPlugin();
+    expect(plugin.probe(ctx).plan).toBe("Go");
+    expect(ctx.host.http.request.mock.calls[0][0].headers.Authorization).toBe("Bearer new-go-key");
+    expect(ctx.host.fs.existsStrict).not.toHaveBeenCalled();
+    expect(ctx.host.env.get).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid replacement without trying another account", async () => {
+    const ctx = makeCtx();
+    setAuth(ctx, "other-account");
+    ctx.host.config.get.mockReturnValue("bad-key");
+    ctx.host.http.request.mockReturnValue({ status: 401, bodyText: "{}" });
+    const plugin = await loadPlugin();
+    expect(() => plugin.probe(ctx)).toThrow("key was rejected");
+    expect(ctx.host.http.request).toHaveBeenCalledOnce();
+    expect(ctx.host.fs.existsStrict).not.toHaveBeenCalled();
+  });
+
   it("ships plugin metadata with links and expected line layout", () => {
     const manifest = JSON.parse(
       readFileSync("plugins/opencode-go/plugin.json", "utf8"),

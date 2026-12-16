@@ -149,6 +149,7 @@ fn bundled_provider_limit_resource_keys_are_stable() {
         ("jetbrains-ai-assistant", &["quota"][..]),
         ("kimi", &["monthly", "session", "weekly"][..]),
         ("kiro", &["bonusCredits", "credits", "overageCredits"][..]),
+        ("mimo", &["credits"][..]),
         ("minimax", &["session", "weekly"][..]),
         ("moonshot", &[][..]),
         ("ollama", &["monthly", "session", "weekly"][..]),

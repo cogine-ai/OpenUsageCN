@@ -51,6 +51,30 @@
     return date.toISOString().slice(0, 19).replace("T", " ")
   }
 
+  function signedCents(value) {
+    if (typeof value !== "string" || !/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+      throw new Error("invalid invoice amount")
+    }
+    return Number(value)
+  }
+
+  function liveBalance(ctx, root, headers, postedCents, deadline) {
+    if (Math.abs(postedCents) > Number.MAX_SAFE_INTEGER) throw new Error("invalid posted amount")
+    const timeoutMs = Math.min(5000, deadline - Date.now())
+    if (timeoutMs <= 0) throw new Error("invoice preview timed out")
+    const response = request(ctx, { method: "GET", url: root + "/postpaid/invoice/preview", headers, timeoutMs })
+    if (response.status < 200 || response.status >= 300) throw new Error("invoice preview unavailable")
+    const invoice = json(ctx, response).coreInvoice
+    const due = signedCents(invoice?.amountAfterVat)
+    // Consumed prepaid cents are negative. The postpaid amount only includes the remainder.
+    const prepaid = invoice.prepaidCreditsUsed == null ? 0 : signedCents(invoice.prepaidCreditsUsed.val)
+    const charges = due - prepaid
+    if (!Number.isSafeInteger(charges) || Math.abs(postedCents - charges) > Number.MAX_SAFE_INTEGER) {
+      throw new Error("invalid invoice total")
+    }
+    return (postedCents - charges) / 100
+  }
+
   function parseHistory(data) {
     if (!Array.isArray(data.timeSeries)) throw new Error("invalid timeSeries")
     const totals = {}
@@ -71,6 +95,8 @@
   }
 
   function probe(ctx) {
+    // Leave room in the 30-second probe for returning the posted balance and usage.
+    const deadline = Date.now() + 25000
     const key = setting(ctx, "managementKey", "XAI_MANAGEMENT_API_KEY")
     const team = setting(ctx, "teamId", "XAI_TEAM_ID")
     if (!key) {
@@ -93,8 +119,8 @@
       throw "xAI balance response invalid. Try again later."
     }
     // xAI reports the prepaid ledger with the opposite sign, in USD cents.
-    const balance = -Number(cents) / 100
-    const lines = [ctx.line.text({ label: "Prepaid Balance", value: "$" + balance.toFixed(2) })]
+    const postedCents = -Number(cents)
+    const lines = [ctx.line.text({ label: "Prepaid Balance", value: "$" + (postedCents / 100).toFixed(2) })]
 
     const now = new Date(ctx.nowIso)
     const end = Number.isFinite(now.getTime()) ? now : new Date()
@@ -122,6 +148,13 @@
     } catch (error) {
       if (String(error).includes("Management API key invalid") || String(error).includes("team not found")) throw error
       ctx.host.log.warn("xAI usage history unavailable: " + String(error))
+    }
+    try {
+      const estimate = liveBalance(ctx, root, headers, postedCents, deadline)
+      lines.splice(1, 0, ctx.line.text({ label: "Estimated Live Balance", value: "$" + estimate.toFixed(2) }))
+    } catch (_) {
+      ctx.host.log.warn("xAI invoice preview unavailable")
+      lines[0].subtitle = "Live Estimate Unavailable"
     }
     return { plan: "Management API", lines }
   }

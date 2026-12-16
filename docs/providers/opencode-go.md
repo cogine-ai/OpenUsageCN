@@ -6,7 +6,13 @@ used to estimate your remaining account quota.
 
 ## Setup
 
-Sign in to OpenCode Go in OpenCode as usual. OpenUsageCN reuses OpenCode's active
+Use your existing OpenCode login or enter a **Go API Key** in the connection page.
+The app checks a new key against the Go usage endpoint before saving. A rejected key
+leaves the previous connection intact. A saved key takes priority, even if a later
+request fails. Clear it to return to the local login. The key is stored in the local
+`providers.json` file, readable by other processes running as your user.
+
+Without a saved key, OpenUsageCN reuses OpenCode's active
 login from the `credential` table in `~/.local/share/opencode/opencode.db`.
 An active `opencode-go` login takes priority over an active `opencode` login.
 Both API keys and unexpired OAuth access tokens are supported. Multiple active
@@ -27,7 +33,7 @@ An absolute `XDG_DATA_HOME` changes the data root; relative values use the defau
 directory, or an absolute database path. An in-memory database (`:memory:`) cannot
 be used by this separate process and is reported as **Not Detected**.
 
-Credentials are read-only. OpenCode remains responsible for refreshing OAuth
+OpenCode’s own credentials are read-only. OpenCode remains responsible for refreshing OAuth
 tokens and changing the active login. Keys belonging to unrelated providers are
 never tried.
 
@@ -57,7 +63,7 @@ The provider remains `opencode-go`. Its machine-readable resource keys remain
 
 - **Not Detected:** Sign in to OpenCode Go. Local history alone cannot establish
   the account or fetch its limits.
-- **Key Rejected:** Sign in again so OpenCode saves a working Go key.
+- **Key Rejected:** Replace the saved API key or sign in again if using the local login.
 - **No Subscription:** The key is valid but has no active Go subscription.
 - **Access Denied:** Check the key's account permissions.
 - **Too Many Requests:** Wait and refresh again later.
@@ -68,7 +74,7 @@ The provider remains `opencode-go`. Its machine-readable resource keys remain
 
 A failed request never publishes empty or invented quotas. OpenUsageCN keeps the
 last successful snapshot and shows the refresh error. Requests use the app's
-normal HTTP client, including its proxy settings. The plugin does not write keys,
+normal HTTP client, including its proxy settings. The plugin does not write to OpenCode,
 change the OpenCode login, or publish raw provider error bodies.
 
 ## Data Source

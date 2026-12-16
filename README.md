@@ -39,7 +39,7 @@ OpenUsageCN 常驻菜单栏或系统托盘，用一个轻量面板展示各类 A
 
 ## 支持的服务商
 
-Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.ai、DeepSeek、Moonshot、Ollama Cloud、Doubao、xAI、Claude Platform、WorkBuddy、Trae CN、LiteLLM、SiliconFlow 和 Muse Code**。Codex 默认启用；DeepSeek、Moonshot、Ollama Cloud、Doubao 和 xAI 在首次出现时可依据已配置凭据[自动启用](docs/provider-enablement.md)，其余服务商仍需手动启用。Windows 首版暂不提供 CLI、额度通知、全局快捷键、动态托盘图标和托盘标题。macOS 继续支持下面的完整服务商列表。
+Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.ai、DeepSeek、Moonshot、Ollama Cloud、Doubao、xAI、Claude Platform、WorkBuddy、Trae CN、LiteLLM、SiliconFlow、Xiaomi MiMo 和 Muse Code**。Codex 默认启用；DeepSeek、Moonshot、Ollama Cloud、Doubao 和 xAI 在首次出现时可依据已配置凭据[自动启用](docs/provider-enablement.md)，其余服务商仍需手动启用。Windows 首版暂不提供 CLI、额度通知、全局快捷键、动态托盘图标和托盘标题。macOS 继续支持下面的完整服务商列表。
 
 - [**Alibaba Coding Plan**](docs/providers/alibaba-coding-plan.md)：5 小时、weekly、monthly coding plan quota
 - [**Alibaba Token Plan**](docs/providers/alibaba-token-plan.md)：token plan quota、remaining、expires
@@ -62,11 +62,12 @@ Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.
 - [**Ollama Cloud**](docs/providers/ollama.md)：首页统一按连接分别展示多账号、多 API Key 及已配置原有连接的额度与余额，不计算合计；同一账号的多个 Key 可能共享额度；主账号用于菜单栏和本地 API，支持按连接加载 7/30 天模型统计，保留原有 Cookie 和环境变量配置
 - [**OpenAI API**](docs/providers/openai-api.md)：organization spend、requests、tokens、legacy credits
 - [**OpenCode**](docs/providers/opencode.md)：opencode.ai session、weekly subscription usage
-- [**OpenCode Go**](docs/providers/opencode-go.md)：账号级 5h、weekly、monthly 额度百分比及官方重置时间，优先读取当前有效的 CLI 登录
+- [**OpenCode Go**](docs/providers/opencode-go.md)：账号级 5h、weekly、monthly 额度百分比及官方重置时间，可验证并更换独立的 API Key，未配置时读取当前 CLI 登录
 - [**OpenRouter**](docs/providers/openrouter.md)：余额、单 Key 预算、管理 Key 多 Key 消费、BYOK 分列与独立 Activity 报告
 - [**Perplexity**](docs/providers/perplexity.md)：本地 app API credits，或网站个人/组织订阅 credits 与成员上限
 - [**Synthetic**](docs/providers/synthetic.md)：新 Weekly Plan 额度与独立再生信息，兼容旧 subscription、search、weekly token、5h limits
-- [**xAI**](docs/providers/xai.md)：Management API 预付余额及最近 30 天消费
+- [**xAI**](docs/providers/xai.md)：Management API 已入账预付余额、实时预估余额和最近 30 天消费
+- [**Xiaomi MiMo**](docs/providers/mimo.md)：中国区和新加坡区 Token Plan 积分、到期时间，普通 API Key 可查询账户余额
 - [**Devin**](docs/providers/devin.md)：weekly quota、extra usage
 - [**Z.ai**](docs/providers/zai.md)：token/credit 计划的 session、weekly、web searches、只读重置券与到期时间、设置页 API Key
 

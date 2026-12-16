@@ -7,7 +7,7 @@ pub(crate) fn configuration_fingerprint(plugin: &str) -> Result<String, String> 
     }
     let fields = crate::configured_providers::config_fields(plugin)?;
     let values = resolved_values_from_disk(plugin, &fields)?;
-    let names = crate::configured_providers::required_environment(&fields, &values);
+    let names = crate::configured_providers::required_environment(plugin, &fields, &values);
     let environment = host_api::resolve_env_values_before(
         &names,
         std::time::Instant::now() + std::time::Duration::from_secs(5),
@@ -73,7 +73,7 @@ pub(crate) fn with_configuration_guard<T>(
     commit()
 }
 
-/// A device grant can replace only the exact connection from which it was started.
+/// Verified credentials can replace only the exact connection from which it was started.
 pub(crate) fn save_login_values(
     plugin: &str,
     fields: &[PluginConfigField],
@@ -140,8 +140,8 @@ fn save_login_values_at(
 
 fn ensure_login_valid(valid_until: std::time::Instant) -> Result<(), String> {
     if std::time::Instant::now() >= valid_until {
-        log::warn!("Muse authorization expired during conditional persistence");
-        Err("Muse Code 授权已过期，请重新连接。".into())
+        log::warn!("Connection verification expired during conditional persistence");
+        Err("连接验证已过期，请重新连接。".into())
     } else {
         Ok(())
     }

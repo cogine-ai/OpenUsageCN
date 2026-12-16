@@ -27,7 +27,7 @@ function safeDiagnostic(message: string): string {
     .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [已隐藏]")
     .replace(/(["']?\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|client[_-]?secret|authorization|cookie|password|secret|token|key|access|refresh)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[已隐藏\]|[^\s,;}\]]+)/gi, "$1[已隐藏]")
     .replace(/\bdca:[A-Za-z0-9._~+\/-]+=*/gi, "[已隐藏]")
-    .replace(/\bsk[-_][A-Za-z0-9_-]+\b/g, "[已隐藏]")
+    .replace(/\b(?:sk|tp)[-_][A-Za-z0-9_-]+\b/g, "[已隐藏]")
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[已隐藏]")
 }
 
@@ -48,7 +48,7 @@ function loginAdvice(providerId?: string): string {
     case "copilot": return "请在终端运行 `gh auth login` 完成登录，然后重试。"
     case "kimi": return "请运行 `kimi login` 完成登录，然后重试。"
     case "factory": return "请运行 `droid` 完成登录，然后重试。"
-    case "opencode-go": return "请在 OpenCode 中重新连接 Go 账号，然后重试。"
+    case "opencode-go": return "请在 OpenCode 中登录 Go，或添加 Go API Key。"
     default: return "请在服务商应用重新登录，或在设置中更新登录凭据，然后重试。"
   }
 }
@@ -75,6 +75,9 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
   const configure = (kind: RecoveryKind, title: string, advice: string, focusField?: string): PluginRecovery => ({
     ...recovery(kind, title, advice), action: "config", actionLabel: "更新连接", focusField,
   })
+  if (providerId === "mimo" && /MiMo access denied|MiMo API key invalid|No MiMo API key/i.test(message)) {
+    return configure("credentials", "需要检查 MiMo 连接", "请确认密钥类型和所选地区一致。")
+  }
   if (providerId === "muse" && /Connect Muse Code with Meta|Muse Code (?:connection is invalid|session expired)/i.test(message)) {
     return { ...configure("login", "需要连接 Meta 账号", "请在连接页完成 Meta 授权，再检查 Muse Code 用量。"), actionLabel: "连接 Meta 账号" }
   }

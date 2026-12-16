@@ -103,7 +103,8 @@
   }
 
   function probe(ctx) {
-    const authKey = loadAuth(ctx);
+    const configured = ctx.host.config.get("apiKey");
+    const authKey = configured ? credentialToken(ctx, configured) : loadAuth(ctx);
     if (!authKey) {
       ctx.host.log.error("OpenCode Go credentials were not found.");
       throw "OpenCode Go not detected. Log in with OpenCode Go first.";

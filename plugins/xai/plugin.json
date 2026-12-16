@@ -14,6 +14,7 @@
   },
   "lines": [
     { "type": "text", "label": "Prepaid Balance", "scope": "overview" },
+    { "type": "text", "label": "Estimated Live Balance", "scope": "overview" },
     { "type": "text", "label": "30D Spend", "scope": "overview" },
     { "type": "barChart", "label": "Daily Spend", "scope": "detail" }
   ]

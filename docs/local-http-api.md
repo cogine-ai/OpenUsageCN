@@ -222,6 +222,7 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `jetbrains-ai-assistant` | `quota` |
 | `kimi` | `session`, `weekly`, `monthly` |
 | `kiro` | `credits`, `bonusCredits`, `overageCredits` |
+| `mimo` | `credits` (Token Plan only) |
 | `minimax` | `session`, `weekly` |
 | `moonshot` | None; balance is text in `/v1/usage` |
 | `ollama` | `monthly`, `session`, `weekly` when returned by the selected Cookie or API Key source |

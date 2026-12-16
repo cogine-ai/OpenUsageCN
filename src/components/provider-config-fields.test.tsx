@@ -48,6 +48,19 @@ afterEach(() => {
 })
 
 describe("ProviderConfigFields", () => {
+  it("keeps the previous OpenCode Go key when its replacement fails verification", async () => {
+    const onSaved = vi.fn()
+    providerConfigMocks.saveProviderConfig.mockRejectedValueOnce("Rejected")
+    render(<ProviderConfigFields pluginId="opencode-go" fields={[secretField]} initialView={{
+      values: { apiKey: { type: "secret", configured: true, hint: "…orig" } },
+    }} onSaved={onSaved} />)
+    await userEvent.type(screen.getByLabelText("API Key"), "bad-go")
+    await userEvent.click(screen.getByRole("button", { name: "验证并保存" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("原连接未更改")
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("API Key")).toHaveValue("bad-go")
+  })
+
   it("waits for a nonblank required credential before submitting", async () => {
     render(<ProviderConfigFields pluginId="provider" fields={[{ ...secretField, required: true }]} onSaved={vi.fn()} />)
     const input = await screen.findByLabelText("API Key")

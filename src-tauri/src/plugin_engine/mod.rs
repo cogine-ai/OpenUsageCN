@@ -31,6 +31,7 @@ const WINDOWS_MVP_PLUGIN_IDS: &[&str] = &[
     "litellm",
     "siliconflow",
     "muse",
+    "mimo",
 ];
 
 pub fn plugins_for_current_platform(plugins: Vec<LoadedPlugin>) -> Vec<LoadedPlugin> {
@@ -189,6 +190,7 @@ mod platform_tests {
             "litellm",
             "siliconflow",
             "muse",
+            "mimo",
         ] {
             assert!(windows_mvp_supports_plugin(plugin_id));
         }

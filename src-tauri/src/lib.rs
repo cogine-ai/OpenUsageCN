@@ -1060,12 +1060,33 @@ fn detect_local_provider_credentials(
 }
 
 #[tauri::command]
-fn save_provider_config(
+async fn save_provider_config(
     plugin_id: String,
     values: HashMap<String, serde_json::Value>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> Result<(), String> {
     let batches = Arc::clone(&state.lock().map_err(|_| "应用状态暂不可用。")?.latest_probe_batches);
+    if plugin_id == "opencode-go" {
+        let key = values.get("apiKey").and_then(serde_json::Value::as_str).unwrap_or("").trim().to_owned();
+        // An empty draft means recheck the existing source. Removal uses delete_provider_config_field.
+        if key.is_empty() {
+            return Ok(());
+        }
+        let (plugin, dir, version) = {
+            let locked = state.lock().map_err(|_| "应用状态暂不可用。")?;
+            let plugin = locked.plugins.iter().find(|p| p.manifest.id == plugin_id)
+                .ok_or("OpenCode Go 暂不可用。")?;
+            (plugin.clone(), locked.app_data_dir.clone(), locked.app_version.clone())
+        };
+        return tauri::async_runtime::spawn_blocking(move || {
+            configured_providers::save_go_key(&plugin, &dir, &version, &key, &batches, || {
+                local_http_api::cache::replace_account_projection(&plugin_id, None)
+            })
+        }).await.map_err(|_| {
+            log::error!("OpenCode Go verification worker failed");
+            "无法检查 OpenCode Go 连接。".to_string()
+        })?;
+    }
     let fields = plugin_config_fields(state, &plugin_id)?;
     if fields.is_empty() && !values.is_empty() {
         return Err(format!("Plugin '{plugin_id}' has no configurable fields"));

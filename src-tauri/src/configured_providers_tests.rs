@@ -32,16 +32,16 @@ fn saved_credentials_do_not_require_an_unused_shell_environment_lookup() {
         ("baseUrl".into(), json!("https://proxy.example")),
         ("apiKey".into(), json!("synthetic-key")),
     ]);
-    assert!(required_environment(&fields, &saved).is_empty());
+    assert!(required_environment("litellm", &fields, &saved).is_empty());
     let fields = config_fields("siliconflow").unwrap();
     let mut saved = HashMap::from([
         ("region".into(), json!("china")),
         ("apiKey".into(), json!("synthetic-key")),
     ]);
-    assert!(required_environment(&fields, &saved).is_empty());
+    assert!(required_environment("siliconflow", &fields, &saved).is_empty());
     saved.insert("region".into(), json!("auto"));
     assert_eq!(
-        required_environment(&fields, &saved),
+        required_environment("siliconflow", &fields, &saved),
         ["SILICONFLOW_REGION"]
     );
 }
@@ -141,4 +141,29 @@ fn final_publication_rejects_changed_credentials_expired_budget_and_preparation_
             .unwrap_err(),
         "Synthetic source error"
     );
+}
+
+#[test]
+#[serial_test::serial]
+fn go_key_replacement_requires_a_valid_quota_before_changing_storage() {
+    let configuration = Configuration::new();
+    let original = r#"{"version":1,"providers":{"opencode-go":{"apiKey":"old-go"}}}"#;
+    std::fs::write(&configuration.path, original).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let batches = crate::probe_batches::LatestProbeBatches::default();
+    let mut plugin = plugins().into_iter().find(|p| p.manifest.id == "opencode-go").unwrap();
+    // Exercise the real plugin in QuickJS, replacing the network boundary only.
+    plugin.entry_script = format!(r#"
+        __openusage_ctx.host.http.request = req => {{
+            if (req.headers.Authorization !== 'Bearer good-go') return {{status:401,bodyText:'{{}}'}};
+            const item = {{ percent: 12, resetsAt: '2027-01-01T00:00:00Z' }};
+            return {{status:200,bodyText:JSON.stringify({{usage:{{rolling:item, weekly:item, monthly:item}}}})}};
+        }};
+        {}"#, plugin.entry_script);
+    let save = |key: &str| save_go_key(&plugin, &dir.path().to_owned(), "test", key, &batches, || Ok(()));
+    assert!(save("invalid-go").is_err());
+    assert_eq!(std::fs::read_to_string(&configuration.path).unwrap(), original);
+    save("good-go").unwrap();
+    let updated: Value = serde_json::from_slice(&std::fs::read(&configuration.path).unwrap()).unwrap();
+    assert_eq!(updated["providers"]["opencode-go"]["apiKey"], "good-go");
 }

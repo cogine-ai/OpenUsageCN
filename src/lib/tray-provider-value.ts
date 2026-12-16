@@ -4,6 +4,7 @@ import { formatTrayPercentText } from "@/lib/tray-tooltip"
 // These labels are the balance lines emitted by the bundled providers.
 const BALANCE_LABELS: Record<string, readonly string[]> = {
   deepseek: ["CNY Balance", "USD Balance"],
+  mimo: ["Balance"],
   moonshot: ["Available Balance"],
   openrouter: ["Balance"],
   xai: ["Prepaid Balance"],

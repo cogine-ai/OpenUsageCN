@@ -17,6 +17,9 @@ describe("getTrayProviderText", () => {
     expect(getTrayProviderText("openrouter", undefined, output("openrouter", [
       { type: "text", label: "Balance", value: "$4.84" },
     ]))).toBe("$4.84")
+    expect(getTrayProviderText("mimo", undefined, output("mimo", [
+      { type: "text", label: "Balance", value: "¥32.10" },
+    ]))).toBe("¥32.10")
     expect(getTrayProviderText("moonshot", undefined, output("moonshot", [
       { type: "text", label: "Available Balance", value: "¥21.30" },
     ]))).toBe("¥21.30")

@@ -1,6 +1,6 @@
 # xAI
 
-Tracks xAI API prepaid balance and recent billed usage. This is separate from the Grok consumer subscription shown by the Grok plugin.
+Tracks xAI API prepaid credit, estimated remaining credit and recent spending. The Grok plugin tracks the separate consumer subscription.
 
 ## Setup
 
@@ -16,8 +16,11 @@ Keys entered in Settings are stored as plaintext in the local provider settings 
 
 ## Displayed Data
 
-- **Prepaid Balance** comes from the management billing balance API. Its `total.val` is a signed number of US cents; the plugin reverses the ledger sign and converts cents to dollars.
-- **30D Spend** and **Daily Spend** come from the management billing usage API. These are shown only when history succeeds. If the API reports a row limit, the result is marked partial.
+- **Prepaid Balance** shows the credit posted to your account. The menu bar uses this balance.
+- **Estimated Live Balance** subtracts the prepaid credit used and any remaining amount due in the [current invoice preview](https://docs.grok.com/developers/rest-api-reference/management/billing#preview-postpaid-invoice-of-the-month) from the posted balance. A negative estimate means the charges exceed your credit.
+- **30D Spend** and **Daily Spend** show usage history. If xAI reports a row limit, the result is marked partial. This spending is shown separately so it is never deducted twice.
+
+For example, if the posted balance is $10.00 and the invoice shows $0.07 paid from credit with $0.00 due, the estimated balance is $9.93. The estimate may change as xAI posts new charges.
 
 The plugin makes read-only billing requests. It does not send inference requests or estimate cost from a model price catalog.
 
@@ -26,7 +29,10 @@ The plugin makes read-only billing requests. It does not send inference requests
 ```text
 GET  https://management-api.x.ai/v1/billing/teams/{team_id}/prepaid/balance
 POST https://management-api.x.ai/v1/billing/teams/{team_id}/usage
+GET  https://management-api.x.ai/v1/billing/teams/{team_id}/postpaid/invoice/preview
 Authorization: Bearer <management_api_key>
 ```
 
-If usage history fails but the balance succeeds, OpenUsageCN keeps the balance and logs the history failure. Authentication and Team ID failures still stop the refresh. See [xAI Management API](https://docs.x.ai/developers/management-api-guide) and [billing endpoint reference](https://docs.x.ai/developers/rest-api-reference/management/billing).
+If xAI denies access to the preview or returns a missing or invalid invoice, OpenUsageCN shows **Live Estimate Unavailable** under the posted balance. A preview timeout has the same effect. The posted balance and any available history remain visible.
+
+If usage history fails, OpenUsageCN keeps the available balances and logs the failure. Authentication and Team ID errors on the balance or history request still stop the refresh. See the [xAI Management API](https://docs.x.ai/developers/management-api-guide) and [billing endpoint reference](https://docs.x.ai/developers/rest-api-reference/management/billing).

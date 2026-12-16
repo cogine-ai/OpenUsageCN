@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "opencode-go",
   "name": "OpenCode Go",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "entry": "plugin.js",
   "icon": "icon.svg",
   "brandColor": "#000000",
@@ -16,6 +16,11 @@
       "url": "https://opencode.ai/docs/go/"
     }
   ],
+  "config": {
+    "fields": [
+      { "id": "apiKey", "type": "secret", "label": "Go API Key", "placeholder": "未设置时读取 OpenCode 登录", "help": "更换前先验证新密钥。清除已保存的密钥后恢复读取本机登录。" }
+    ]
+  },
   "lines": [
     {
       "type": "progress",
