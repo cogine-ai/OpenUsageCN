@@ -1,3 +1,4 @@
+import { normalizeTrayPins, type TrayPin } from "./tray-pins";
 import { LazyStore } from "@tauri-apps/plugin-store";
 import type { PluginMeta } from "@/lib/plugin-types";
 
@@ -28,6 +29,7 @@ export type GlobalShortcut = string | null;
 
 export type PaceNotificationSettings = {
   almostOut: boolean;
+  unusedBeforeReset?: boolean;
   closeToLimit: boolean;
   runningOut: boolean;
 };
@@ -58,6 +60,7 @@ export const DEFAULT_GLOBAL_SHORTCUT: GlobalShortcut = null;
 export const DEFAULT_START_ON_LOGIN = false;
 export const DEFAULT_PACE_NOTIFICATION_SETTINGS: PaceNotificationSettings = {
   almostOut: false,
+  unusedBeforeReset: false,
   closeToLimit: false,
   runningOut: false,
 };
@@ -349,6 +352,15 @@ export async function saveMenubarMetric(metric: MenubarMetric): Promise<void> {
   await store.save();
 }
 
+export async function loadTrayPins(): Promise<TrayPin[]> {
+  return normalizeTrayPins(await store.get("menubarPins"));
+}
+
+export async function saveTrayPins(pins: TrayPin[]): Promise<void> {
+  await store.set("menubarPins", normalizeTrayPins(pins));
+  await store.save();
+}
+
 type LegacyStoreWithDelete = {
   delete?: (key: string) => Promise<void>;
 };
@@ -425,6 +437,7 @@ export async function loadPaceNotificationSettings(): Promise<PaceNotificationSe
   const stored = await store.get<Partial<PaceNotificationSettings>>(PACE_NOTIFICATION_SETTINGS_KEY);
   return {
     almostOut: stored?.almostOut === true,
+    unusedBeforeReset: stored?.unusedBeforeReset === true,
     closeToLimit: stored?.closeToLimit === true,
     runningOut: stored?.runningOut === true,
   };

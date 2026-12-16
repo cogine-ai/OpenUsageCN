@@ -53,7 +53,7 @@ Example:
 
 `providers.cached` and `cache.ready` only count enabled providers that would appear in `GET /v1/usage`. `cache.ready` is `false` on a clean launch until at least one enabled provider has refreshed successfully. That is not a service failure.
 
-The Windows MVP reports sixteen known providers: Codex, BigModel CN, OpenAI API, OpenRouter, Z.ai, DeepSeek, Moonshot, Ollama Cloud, Doubao, xAI, Claude Platform, WorkBuddy, Trae CN, LiteLLM, SiliconFlow, and Muse Code.
+The Windows MVP reports seventeen known providers: Codex, BigModel CN, OpenAI API, OpenRouter, Z.ai, DeepSeek, Moonshot, Ollama Cloud, Doubao, xAI, Claude Platform, WorkBuddy, Trae CN, LiteLLM, SiliconFlow, Xiaomi MiMo, and Muse Code.
 
 MiniMax China Web may return `session` and `weekly`; an Unlimited lane is display text, not zero usage.
 Perplexity website subscription resources (`subscriptionCredits`, `purchasedCredits`,

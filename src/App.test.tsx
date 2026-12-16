@@ -264,6 +264,7 @@ vi.mock("@/lib/settings", async () => {
     savePaceNotificationSettings: state.savePaceNotificationSettingsMock,
     loadMenubarIconStyle: state.loadMenubarIconStyleMock,
     saveMenubarIconStyle: state.saveMenubarIconStyleMock,
+    loadTrayPins: async () => [],
     loadMenubarMetric: state.loadMenubarMetricMock,
     saveMenubarMetric: state.saveMenubarMetricMock,
     migrateLegacyTraySettings: state.migrateLegacyTraySettingsMock,
@@ -2199,7 +2200,7 @@ describe("App", () => {
               id: "a",
               name: "Alpha",
               iconUrl: "icon-a",
-              primaryProgressLabel: "Session",
+              primaryCandidates: ["Session"],
               lines: [{ type: "progress", label: "Session", scope: "overview" }],
             },
           ]
@@ -2214,17 +2215,22 @@ describe("App", () => {
 
       state.traySetIconMock.mockClear()
 
-      state.probeHandlers?.onResult({
-        providerId: "a",
-        displayName: "Alpha",
-        iconUrl: "icon-a",
-        lines: [{ type: "progress", label: "Session", used: 50, limit: 100, format: { kind: "percent" } }],
+      const receiveReading = () => act(() => {
+        state.probeHandlers?.onResult({
+          providerId: "a",
+          displayName: "Alpha",
+          iconUrl: "icon-a",
+          lines: [{ type: "progress", label: "Session", used: 50, limit: 100, format: { kind: "percent" } }],
+        })
       })
-
+      receiveReading()
       await vi.advanceTimersByTimeAsync(600)
-
       expect(rafSpy).not.toHaveBeenCalled()
-      expect(state.traySetIconMock).toHaveBeenCalled()
+      expect(state.traySetIconMock).toHaveBeenCalledTimes(1)
+      expect(state.renderTrayBarsIconMock.mock.calls.at(-1)?.[0].bars[0].fraction).toBe(0.5)
+      receiveReading()
+      await vi.advanceTimersByTimeAsync(600)
+      expect(state.traySetIconMock).toHaveBeenCalledTimes(1)
     } finally {
       window.requestAnimationFrame = originalRaf
       vi.useRealTimers()

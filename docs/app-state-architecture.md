@@ -15,7 +15,7 @@
 - If a newer refresh cannot start, the latest earlier refresh that is still running remains responsible for that provider. A start error is shown only when no running refresh can take over.
 - An older batch finishing does not end the loading state of a newer refresh.
 - `useProviderStatus` keeps the latest successful status-page result per supported provider; failed checks are logged without being shown as provider incidents.
-- `usePaceNotifications` keeps in-memory per-metric notification state. A provider is primed on its first successful data, removed when disabled, and re-armed after recovery or a real reset window.
+- `usePaceNotifications` keeps notification state in memory for each provider and metric. The first successful reading sets a baseline. Disabling the provider or clearing its account snapshot discards that baseline. Unused quota can trigger once per reset window. Other alerts can also trigger again after recovery.
 - `selectedPlugin` is computed by `useAppPluginViews`.
 
 ## Main data flow

@@ -467,11 +467,14 @@ describe("settings", () => {
       almostOut: true,
       closeToLimit: false,
       runningOut: false,
+      unusedBeforeReset: false,
     })
+    storeState.set("paceNotifications", { unusedBeforeReset: "yes" })
+    expect((await loadPaceNotificationSettings()).unusedBeforeReset).toBe(false)
   })
 
   it("saves notification toggles", async () => {
-    const value = { almostOut: true, closeToLimit: true, runningOut: false }
+    const value = { almostOut: true, closeToLimit: true, runningOut: false, unusedBeforeReset: true }
     await savePaceNotificationSettings(value)
     await expect(loadPaceNotificationSettings()).resolves.toEqual(value)
   })

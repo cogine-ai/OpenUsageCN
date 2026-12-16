@@ -13,7 +13,7 @@ function rgbaToImageDataBytes(rgba: Uint8ClampedArray): Uint8Array {
   return new Uint8Array(rgba.buffer)
 }
 
-function escapeXmlText(text: string): string {
+export function escapeXmlText(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -341,7 +341,7 @@ export function makeTrayBarsSvg(args: {
   return parts.join("")
 }
 
-async function rasterizeSvgToRgba(svg: string, widthPx: number, heightPx: number): Promise<Uint8Array> {
+export async function rasterizeSvgToRgba(svg: string, widthPx: number, heightPx: number): Promise<Uint8Array> {
   const blob = new Blob([svg], { type: "image/svg+xml" })
   const url = URL.createObjectURL(blob)
   try {

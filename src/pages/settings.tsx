@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { GlobalShortcutSection } from "@/components/global-shortcut-section";
 import { LocalHttpApiSection } from "@/components/local-http-api-section";
 import { CliSection } from "@/components/cli-section";
+import { TrayPinControls } from "@/components/tray-pin-settings";
 import { MenubarIconStylePreview } from "@/components/menubar-icon-style-preview";
 import { PaceNotificationSettingsSection } from "@/components/pace-notification-settings";
 import { SortablePluginItem, type SettingsPluginConfig } from "@/components/settings-plugin-item";
@@ -275,55 +276,60 @@ export function SettingsPage({
       {platformCapabilities?.dynamicTrayIconSettings ? (
         <section>
           <h3 className="text-sm font-semibold mb-2">菜单栏图标</h3>
-          <div className="bg-muted/50 rounded-lg p-1">
-            <div className="flex gap-1" role="radiogroup" aria-label="菜单栏图标样式">
-              {MENUBAR_ICON_STYLE_OPTIONS.map((option) => {
-                const isActive = option.value === menubarIconStyle;
-                return (
-                  <Button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-label={option.label}
-                    aria-checked={isActive}
-                    variant={isActive ? "default" : "outline"}
-                    size="sm"
-                    className="flex-1 h-9 flex items-center justify-center"
-                    onClick={() => onMenubarIconStyleChange(option.value)}
-                  >
-                    <MenubarIconStylePreview
-                      style={option.value}
-                      isActive={isActive}
-                      traySettingsPreview={traySettingsPreview}
-                    />
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground mt-3 mb-2">指标</p>
-          <div className="bg-muted/50 rounded-lg p-1">
-            <div className="flex gap-1" role="radiogroup" aria-label="菜单栏指标">
-              {MENUBAR_METRIC_OPTIONS.map((option) => {
-                const isActive = option.value === menubarMetric;
-                return (
-                  <Button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-label={option.label}
-                    aria-checked={isActive}
-                    variant={isActive ? "default" : "outline"}
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => onMenubarMetricChange(option.value)}
-                  >
-                    {option.label}
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
+          {!traySettingsPreview.pinSettings?.pins.length && (
+            <>
+              <div className="bg-muted/50 rounded-lg p-1">
+                <div className="flex gap-1" role="radiogroup" aria-label="菜单栏图标样式">
+                  {MENUBAR_ICON_STYLE_OPTIONS.map((option) => {
+                    const isActive = option.value === menubarIconStyle;
+                    return (
+                      <Button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-label={option.label}
+                        aria-checked={isActive}
+                        variant={isActive ? "default" : "outline"}
+                        size="sm"
+                        className="flex-1 h-9 flex items-center justify-center"
+                        onClick={() => onMenubarIconStyleChange(option.value)}
+                      >
+                        <MenubarIconStylePreview
+                          style={option.value}
+                          isActive={isActive}
+                          traySettingsPreview={traySettingsPreview}
+                        />
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mt-3 mb-2">指标</p>
+              <div className="bg-muted/50 rounded-lg p-1">
+                <div className="flex gap-1" role="radiogroup" aria-label="菜单栏指标">
+                  {MENUBAR_METRIC_OPTIONS.map((option) => {
+                    const isActive = option.value === menubarMetric;
+                    return (
+                      <Button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-label={option.label}
+                        aria-checked={isActive}
+                        variant={isActive ? "default" : "outline"}
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => onMenubarMetricChange(option.value)}
+                      >
+                        {option.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+          {traySettingsPreview.pinSettings && <TrayPinControls settings={traySettingsPreview.pinSettings} />}
         </section>
       ) : null}
       <section>
