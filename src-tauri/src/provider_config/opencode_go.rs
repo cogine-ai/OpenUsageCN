@@ -54,7 +54,6 @@ struct DatabaseStamp {
 }
 
 static DATABASE: Mutex<Option<(DatabaseStamp, Option<Login>)>> = Mutex::new(None);
-static LEGACY: Mutex<Option<(PathBuf, Stamp, String)>> = Mutex::new(None);
 
 fn selected_database_login(path: &Path) -> Result<Option<String>, &'static str> {
     let mut cache = DATABASE.lock().map_err(|_| UNAVAILABLE)?;
@@ -91,23 +90,6 @@ fn selected_database_login(path: &Path) -> Result<Option<String>, &'static str> 
         return Err(UNAVAILABLE);
     }
     Ok(Some(login.digest.clone()))
-}
-
-fn selected_legacy_login(path: &Path) -> Result<String, &'static str> {
-    let mut cache = LEGACY.lock().map_err(|_| UNAVAILABLE)?;
-    let Some(observed) = stamp(path)? else {
-        *cache = None;
-        return Ok("missing".into());
-    };
-    if let Some((previous, prior, digest)) = &*cache
-        && previous == path
-        && *prior == observed
-    {
-        return Ok(digest.clone());
-    }
-    let hash = legacy_key(path)?;
-    *cache = Some((path.to_owned(), observed, hash.clone()));
-    Ok(hash)
 }
 
 #[derive(Deserialize)]
@@ -218,6 +200,7 @@ pub(super) fn identity(
     };
     match selected_database_login(&database)? {
         Some(login) => Ok(login),
-        None => selected_legacy_login(&directory.join("auth.json")),
+        // A different key can have the same file length and modification time.
+        None => legacy_key(&directory.join("auth.json")),
     }
 }

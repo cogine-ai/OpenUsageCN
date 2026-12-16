@@ -153,8 +153,17 @@ fn legacy_login_replacement_invalidates_only_the_selected_go_credential() {
     let first = fixture.fingerprint().unwrap();
     assert_eq!(first.len(), 64);
     fixture.write_login("synthetic-go-a", "another");
+    let auth = fixture.directory().join("auth.json");
+    let modified = fs::metadata(&auth).unwrap().modified().unwrap();
     assert_eq!(first, fixture.fingerprint().unwrap());
+    // An equal-length key replacement can land in the same filesystem clock tick.
     fixture.write_login("synthetic-go-b", "another");
+    fs::File::options()
+        .write(true)
+        .open(auth)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
     assert_ne!(first, fixture.fingerprint().unwrap());
 }
 

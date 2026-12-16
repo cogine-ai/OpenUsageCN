@@ -19,8 +19,10 @@ Both API keys and unexpired OAuth access tokens are supported. Multiple active
 logins for the selected integration produce an error instead of choosing an account.
 
 Only when the database or credential table does not exist does OpenUsageCN read
-the older `auth.json` file's `opencode-go` entry with `type: "api"`. An empty,
-unreadable or invalid modern credential store never revives an old login.
+the older `auth.json` file's `opencode-go` entry with `type: "api"`. The app
+rereads that entry before reusing cached usage, so even a quick switch to a key
+of the same length invalidates the previous account's readings.
+An empty, unreadable or invalid modern credential store never revives an old login.
 The initial database check also preserves access errors: denied metadata access is
 reported as **Unreadable Credentials**, without reading the older file or requesting usage.
 A database path below an ordinary file is also rejected rather than treated as a missing database.
