@@ -282,6 +282,7 @@ impl BrowserSessionBroker {
                                 store_id,
                                 cookie_header,
                                 identity,
+                                claude_organization: None,
                             },
                         );
                     return ProfileDiscoveryResult::verified(profile_key, summary);

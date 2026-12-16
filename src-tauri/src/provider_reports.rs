@@ -144,7 +144,9 @@ fn validate_connection_selector(
     connection_id: Option<&str>,
     use_legacy: bool,
 ) -> Result<(), String> {
-    let error = if use_legacy && connection_id.is_some() {
+    let error = if !matches!(provider_id, "codex" | "deepseek" | "ollama" | "openrouter") {
+        Some("Server reports are unavailable for this provider.")
+    } else if use_legacy && connection_id.is_some() {
         Some("Choose either the original connection or a named account for reports.")
     } else if provider_id != "ollama" && (use_legacy || connection_id.is_some()) {
         Some("Account reports are unavailable for this provider.")
@@ -167,9 +169,6 @@ pub(crate) async fn refresh_provider_reports(
     state: tauri::State<'_, Mutex<AppState>>,
     reports: tauri::State<'_, ProviderReportsState>,
 ) -> Result<ProviderReportsSnapshot, String> {
-    if !matches!(provider_id.as_str(), "codex" | "ollama" | "openrouter") {
-        return Err("Server reports are unavailable for this provider.".to_string());
-    }
     let use_legacy = use_legacy.unwrap_or(false);
     validate_connection_selector(&provider_id, connection_id.as_deref(), use_legacy)?;
     // Start the overall budget before setup or waiting for a blocking worker.
@@ -311,6 +310,9 @@ pub(crate) fn cancel_provider_reports(
 }
 
 #[cfg(test)]
+mod deepseek_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -327,10 +329,18 @@ mod tests {
 
     #[test]
     fn other_provider_reports_reject_ollama_selectors() {
-        for provider in ["codex", "openrouter"] {
+        for provider in ["codex", "deepseek", "openrouter"] {
             assert!(validate_connection_selector(provider, None, false).is_ok());
             assert!(validate_connection_selector(provider, None, true).is_err());
             assert!(validate_connection_selector(provider, Some("work"), false).is_err());
+        }
+    }
+
+    #[test]
+    fn only_report_providers_accept_a_default_connection() {
+        assert!(validate_connection_selector("deepseek", None, false).is_ok());
+        for provider in ["", "claude", "DeepSeek", "deepseek-api"] {
+            assert!(validate_connection_selector(provider, None, false).is_err());
         }
     }
 

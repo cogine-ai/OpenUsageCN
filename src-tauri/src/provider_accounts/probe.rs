@@ -160,14 +160,22 @@ impl ProviderAccounts {
 
         let claude_enrichment = if provider_id == "claude" && connection.kind == ConnectionKind::Cli
         {
-            Some(self.enrich_claude_team(
+            let mut enrichment = self.enrich_claude_team(
                 &account_id,
                 &connection.connection_id,
                 &connection.connection_key,
                 &credential_generation,
                 adapter.as_ref(),
                 &mut output,
-            ))
+            );
+            self.prepare_claude_products(
+                &account_id,
+                &identity_fingerprint,
+                &connection,
+                &output,
+                &mut enrichment,
+            );
+            Some(enrichment)
         } else {
             None
         };
@@ -205,7 +213,7 @@ impl ProviderAccounts {
 
     pub(crate) fn publish_active_probe(
         &self,
-        probe: ActiveAccountProbe,
+        mut probe: ActiveAccountProbe,
         publish: impl FnOnce(&PluginOutput, time::OffsetDateTime),
     ) -> Result<PluginOutput, String> {
         if probe.output.provider_id != probe.provider_id {
@@ -298,6 +306,14 @@ impl ProviderAccounts {
             return Err("Account selection changed during refresh. Try again.".to_string());
         }
 
+        if let Some(enrichment) = &mut probe.claude_enrichment {
+            self.apply_claude_products(
+                enrichment,
+                providers.get("claude"),
+                locked_provider.as_ref().and_then(|locked| locked.provider()),
+                &mut probe.output,
+            );
+        }
         if crate::plugin_engine::runtime::probe_error_message(&probe.output).is_none() {
             if let Some(store) = &self.snapshot_store {
                 let started_at = format_timestamp(probe.started_at)?;

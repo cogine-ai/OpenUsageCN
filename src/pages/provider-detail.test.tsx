@@ -226,3 +226,20 @@ describe("ProviderDetailPage", () => {
     expect(onRetry).not.toHaveBeenCalled()
   })
 })
+
+it("keeps DeepSeek API keys balance-only and offers reports only for a platform connection", async () => {
+  const base = {
+    meta: { id: "deepseek", name: "DeepSeek", iconUrl: "", lines: [], primaryCandidates: [] },
+    loading: false, error: null, lastManualRefreshAt: null, lastUpdatedAt: 15,
+  }
+  const view = (plan: string) => <ProviderDetailPage displayMode="left" resetTimerDisplayMode="relative"
+    plugin={{ ...base, data: {providerId: "deepseek", displayName: "DeepSeek", plan, iconUrl: "", lines: []} }} />
+  const {rerender} = render(view("API Key"))
+  expect(screen.queryByRole("button", {name: "加载用量历史"})).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole("button", {name: "连接 DeepSeek 开放平台"}))
+  expect(useAppUiStore.getState().connection).toEqual({providerId:"deepseek", kind:"config", focusField:"platformToken"})
+  rerender(view("Platform"))
+  expect(screen.getByRole("button", {name: "加载用量历史"})).toBeEnabled()
+  expect(screen.queryByRole("button", {name: "连接 DeepSeek 开放平台"})).not.toBeInTheDocument()
+  expect(tauri.invoke).not.toHaveBeenCalledWith("refresh_provider_reports", expect.anything())
+})

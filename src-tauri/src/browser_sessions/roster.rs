@@ -38,6 +38,7 @@ pub(super) struct CandidateInput {
     pub store_id: String,
     pub cookie_header: String,
     pub identity: VerifiedIdentity,
+    pub claude_organization: Option<SecretValue>,
 }
 
 struct CandidateEntry {
@@ -48,6 +49,7 @@ struct CandidateEntry {
     store_id: SecretValue,
     cookie_header: SecretValue,
     identity: SecretValue,
+    claude_organization: Option<SecretValue>,
     display: Option<super::model::AccountIdentityDisplay>,
     expires_monotonic: Duration,
     expires_at_ms: u64,
@@ -61,6 +63,7 @@ struct SessionEntry {
     store_id: SecretValue,
     cookie_header: SecretValue,
     identity: SecretValue,
+    claude_organization: Option<SecretValue>,
     display: Option<super::model::AccountIdentityDisplay>,
     credential_generation: u64,
     expires_monotonic: Duration,
@@ -104,6 +107,7 @@ impl BrokerRoster {
                 store_id: SecretValue::new(input.store_id),
                 cookie_header: SecretValue::new(input.cookie_header),
                 identity: SecretValue::new(input.identity.into_inner()),
+                claude_organization: input.claude_organization,
                 display,
                 expires_monotonic,
                 expires_at_ms,
@@ -146,6 +150,7 @@ impl BrokerRoster {
                 store_id: candidate.store_id,
                 cookie_header: candidate.cookie_header,
                 identity: candidate.identity,
+                claude_organization: candidate.claude_organization,
                 display: candidate.display,
                 credential_generation: 0,
                 expires_monotonic: candidate.expires_monotonic,
@@ -195,6 +200,10 @@ impl BrokerRoster {
         Ok(BrokerSessionCredential::new(
             session.cookie_header.expose().to_string(),
             session.identity.expose().to_string(),
+            session
+                .claude_organization
+                .as_ref()
+                .map(|s| SecretValue::new(s.expose().to_owned())),
             session.credential_generation,
         ))
     }

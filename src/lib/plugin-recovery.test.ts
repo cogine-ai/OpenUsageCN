@@ -139,3 +139,9 @@ describe("Provider Capability Recovery", () => {
     expect(getPluginRecovery(message,id,{config}).action).toBe(action)
   })
 })
+
+it("repairs a DeepSeek platform session without switching to the API key", () => {
+  expect(getPluginRecovery("DeepSeek Platform session expired.", "deepseek")).toMatchObject({
+    action: "config", focusField: "platformToken",
+  })
+})

@@ -90,3 +90,9 @@
 ## Kiro Source Changes
 
 Kiro selects the existing desktop sign-in first, or the CLI only when the desktop credential file is absent. Each refresh captures that selection; a source change rejects its late result. Cached Kiro results are tied to the selected sign-in files and CLI database/WAL state. Old cache entries without a verified source require a fresh read. Same-source errors can retain their previous values; a failed read after changing sources removes the previous source's values. CLI database changes can conservatively require another refresh. No CLI token or database is rewritten.
+
+## Service Status
+
+The app pauses status page checks while the panel is hidden and shares successful checks across
+views for five minutes. When the panel reopens, an overdue check runs immediately. These checks
+are separate from provider quota refresh and notification timing.

@@ -13,6 +13,64 @@ async function probe(data) {
 const scoped = (name = "Fable", changes = {}) => ({ kind: "weekly_scoped", group: "weekly", percent: 0.5, resets_at: "2026-12-01T00:00:00Z", scope: { model: { id: name, display_name: name } }, ...changes })
 const extra = (changes = {}) => ({ is_enabled: true, used_credits: 1234, monthly_limit: 10000, ...changes })
 
+describe("Claude weekly product shares", () => {
+  beforeEach(() => { vi.resetModules(); delete globalThis.__openusage_plugin })
+
+  it("shows nonzero product shares beneath the combined weekly reading without another request", async () => {
+    const { output, ctx } = await probe({
+      seven_day: { utilization: 71 },
+      seven_day_breakdown: { rows: [
+        { key: "claude_code", display_name: "Claude Code", percent: 96, percent_of_limit: 68 },
+        { key: "chat", display_name: "Chats", percent: 1, percent_of_limit: 1 },
+        { key: "cowork", display_name: "Cowork", percent: 3 },
+        { key: "other", display_name: "Other", percent: 0 },
+      ] },
+    })
+    expect(ctx.host.http.request).toHaveBeenCalledTimes(1)
+    expect(output.lines[0]).toMatchObject({ type: "progress", label: "Weekly", used: 71, limit: 100 })
+    expect(output.lines.slice(1)).toEqual([
+      { type: "text", label: "Weekly Share · Claude Code", value: "96%" },
+      { type: "text", label: "Weekly Share · Cowork", value: "3%" },
+      { type: "text", label: "Weekly Share · Chats", value: "1%" },
+    ])
+  })
+
+  it("uses keys for missing names and preserves ties and fractional percentages", async () => {
+    const { output } = await probe({ seven_day: { utilization: 70 }, seven_day_breakdown: { rows: [
+      { key: "chat", percent: 49.5 }, { key: "code", display_name: " ", percent: 49.5 },
+    ] } })
+    expect(output.lines.slice(1).map(({ label, value }) => [label, value])).toEqual([
+      ["Weekly Share · chat", "49.5%"], ["Weekly Share · code", "49.5%"],
+    ])
+  })
+
+  it.each([
+    null, {}, [], [null], [{ key: " ", percent: 100 }], [{ key: "chat", percent: true }],
+    [{ key: "chat", percent: "100" }], [{ key: "chat", percent: 101 }],
+    [{ key: "chat", percent: 50 }, { key: "chat ", percent: 50 }],
+    [{ key: "chat", percent: 97 }], [{ key: "chat", percent: 51 }, { key: "other", percent: 52 }],
+    [{ key: "chat", percent: 100, display_name: { name: "private-data" } }],
+    [{ key: "chat", percent: 100, display_name: "private-data\u202e" }],
+    [{ key: "chat", percent: 100 }, { key: "private-data", percent: -1 }],
+  ].map(rows => [rows]))("discards malformed products only, without logging the payload (%#)", async rows => {
+    const { output, ctx } = await probe({
+      five_hour: { utilization: 18 }, seven_day: { utilization: 71 },
+      seven_day_breakdown: { rows },
+    })
+    expect(output.lines.map(({ label, used }) => [label, used])).toEqual([["Session", 18], ["Weekly", 71]])
+    expect(ctx.host.log.warn).toHaveBeenCalledWith("Claude weekly product shares are invalid")
+    expect(JSON.stringify(Object.values(ctx.host.log).map(log => log.mock.calls))).not.toContain("private-data")
+  })
+
+  it("does not assign combined shares to an app-only or model window", async () => {
+    const { output } = await probe({
+      seven_day_oauth_apps: { utilization: 71 }, seven_day_sonnet: { utilization: 35 },
+      seven_day_breakdown: { rows: [{ key: "chat", percent: 100 }] },
+    })
+    expect(output.lines.map(line => line.label)).toEqual(["Sonnet"])
+  })
+})
+
 describe("Claude Scoped Weekly And Original Currency", () => {
   beforeEach(() => { vi.resetModules(); delete globalThis.__openusage_plugin })
 

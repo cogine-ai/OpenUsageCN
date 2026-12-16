@@ -289,6 +289,10 @@ impl BrowserSessionBroker {
                         store_id,
                         cookie_header,
                         identity: oauth_identity.binding_identity(),
+                        // Retain the matched organization only in this short-lived session.
+                        claude_organization: Some(SecretValue::new(
+                            oauth_identity.organization_uuid.expose().to_owned(),
+                        )),
                     },
                 );
             zero_candidates(&mut candidates);

@@ -15,6 +15,7 @@ pub(crate) fn config_fields(
     id: &str,
 ) -> Result<Vec<crate::plugin_engine::manifest::PluginConfigField>, String> {
     let raw = match id {
+        "deepseek" => include_str!("../../plugins/deepseek/plugin.json"),
         "mimo" => include_str!("../../plugins/mimo/plugin.json"),
         "opencode-go" => include_str!("../../plugins/opencode-go/plugin.json"),
         "claude-platform" => include_str!("../../plugins/claude-platform/plugin.json"),
@@ -39,6 +40,9 @@ pub(crate) fn required_environment<'a>(
     fields: &'a [crate::plugin_engine::manifest::PluginConfigField],
     values: &HashMap<String, Value>,
 ) -> Vec<&'a str> {
+    if id == "deepseek" && values.get("source").and_then(Value::as_str) == Some("platform") {
+        return Vec::new();
+    }
     if id == "opencode-go" && !values.contains_key("apiKey") {
         return vec!["XDG_DATA_HOME", "OPENCODE_DB"];
     }
@@ -59,7 +63,7 @@ pub(crate) fn required_environment<'a>(
 pub(crate) fn supports(id: &str) -> bool {
     matches!(
         id,
-        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro" | "opencode-go" | "mimo"
+        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro" | "opencode-go" | "mimo" | "deepseek"
     )
 }
 

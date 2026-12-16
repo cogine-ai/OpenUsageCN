@@ -75,6 +75,9 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
   const configure = (kind: RecoveryKind, title: string, advice: string, focusField?: string): PluginRecovery => ({
     ...recovery(kind, title, advice), action: "config", actionLabel: "更新连接", focusField,
   })
+  if (providerId === "deepseek" && /DeepSeek Platform (?:token|session expired)/i.test(message)) {
+    return configure("credentials", "需要更新 DeepSeek 平台会话", "请检查当前开放平台账号，并更新平台会话凭据。", "platformToken")
+  }
   if (providerId === "mimo" && /MiMo access denied|MiMo API key invalid|No MiMo API key/i.test(message)) {
     return configure("credentials", "需要检查 MiMo 连接", "请确认密钥类型和所选地区一致。")
   }

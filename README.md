@@ -49,7 +49,7 @@ Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.
 - [**Codex**](docs/providers/codex.md)：5 小时、每周、代码审查、点数、手动重置、独立的 ChatGPT 服务端日报与本地日志历史
 - [**Copilot**](docs/providers/copilot.md)：Premium、Chat、Completions，限流时保留登录
 - [**Cursor**](docs/providers/cursor.md)：Desktop/CLI 合并账号预付余额、总用量、Cursor 3.27+ 加密登录读取、macOS 桌面授权、Chrome/Arc 独立刷新、Desktop/CLI/Chrome/Arc 多账号与完整身份隔离、月度或共享周额度、当前用户月度额外消费、Grok Bot、按模型用量、已知按量扣费、事件数和 CSV 导出
-- [**DeepSeek**](docs/providers/deepseek.md)：按人民币或美元显示 API 余额、赠额和充值额
+- [**DeepSeek**](docs/providers/deepseek.md)：通过 API Key 查询余额，也可改用开放平台会话，按需查看近 30 天的请求数、Token 和分币种费用
 - [**Doubao**](docs/providers/doubao.md)：火山引擎 Ark Coding Plan 与 Agent Plan 配额
 - [**Factory / Droid**](docs/providers/factory.md)：standard、premium tokens
 - [**Gemini**](docs/providers/gemini.md)：Gemini CLI OAuth quota、Pro、Flash、Flash Lite

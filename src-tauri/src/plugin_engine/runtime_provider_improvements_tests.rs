@@ -80,6 +80,28 @@ fn claude_full_bundle_keeps_bhd_precision_and_dynamic_models_through_native_pars
 }
 
 #[test]
+fn claude_product_shares_preserve_the_weekly_resource_without_another_call() {
+    let setup = format!(r#"{CLAUDE}
+        usage.seven_day_breakdown={{rows:[
+            {{key:'private-id',display_name:'Claude Code',percent:75,percent_of_limit:7}},
+            {{key:'chat',display_name:'Chats',percent:25,percent_of_limit:3}}
+        ]}};
+    "#);
+    let result = probe("claude", &setup).unwrap();
+    assert_eq!(result["calls"].as_array().unwrap().len(), 1);
+    assert_eq!(line(&result, "Weekly")["used"].as_f64(), Some(10.0));
+    let code = line(&result, "Weekly Share · Claude Code");
+    assert_eq!(code["type"], "text");
+    assert_eq!(code["value"], "75%");
+    assert!(code.get("limitResourceKey").is_none());
+    assert!(!result.to_string().contains("private-id"));
+    let invalid = probe("claude", &format!("{setup}\nusage.seven_day_breakdown.rows[1].percent=true;")).unwrap();
+    assert_eq!(line(&invalid, "Weekly")["used"].as_f64(), Some(10.0));
+    assert!(!invalid.to_string().contains("Weekly Share"));
+    assert!(!invalid.to_string().contains("private-id"));
+}
+
+#[test]
 fn claude_usd_resource_keeps_reported_decimal_scale_and_bad_money_is_partial() {
     let usd = probe(
         "claude",

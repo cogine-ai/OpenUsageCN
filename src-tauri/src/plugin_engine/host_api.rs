@@ -2365,6 +2365,9 @@ const CCUSAGE_LEGACY_CODEX_BIN_NAME: &str = "ccusage-codex";
 const CCUSAGE_TIMEOUT_SECS: u64 = 15;
 const CCUSAGE_POLL_INTERVAL_MS: u64 = 100;
 
+#[cfg(test)]
+mod ccusage_query_tests;
+
 #[derive(Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CcusageQueryOpts {
@@ -2706,32 +2709,19 @@ fn configure_ccusage_command(
 
 fn resolve_ccusage_runner_binary(
     kind: CcusageRunnerKind,
+    enriched_path: Option<&OsStr>,
     deadline: ProbeDeadline,
 ) -> Option<String> {
-    let path = ccusage_enriched_path();
-    for candidate in ccusage_runner_candidates(kind) {
-        if ccusage_runner_available(&candidate, path.as_deref(), deadline) {
-            return Some(candidate);
-        }
-    }
-    None
+    ccusage_runner_candidates(kind)
+        .into_iter()
+        .find(|candidate| ccusage_runner_available(candidate, enriched_path, deadline))
 }
 
-fn collect_ccusage_runners_with<F>(mut resolver: F) -> Vec<(CcusageRunnerKind, String)>
-where
-    F: FnMut(CcusageRunnerKind) -> Option<String>,
-{
-    let mut runners = Vec::new();
-    for kind in ccusage_runner_order() {
-        if let Some(program) = resolver(kind) {
-            runners.push((kind, program));
-        }
-    }
-    runners
-}
-
-fn collect_ccusage_runners(deadline: ProbeDeadline) -> Vec<(CcusageRunnerKind, String)> {
-    collect_ccusage_runners_with(|kind| resolve_ccusage_runner_binary(kind, deadline))
+#[derive(Clone, Copy)]
+struct CcusageRunner<'a> {
+    kind: CcusageRunnerKind,
+    program: &'a str,
+    enriched_path: Option<&'a OsStr>,
 }
 
 fn append_ccusage_common_args(
@@ -2809,55 +2799,33 @@ fn ccusage_runner_args(
     args
 }
 
-fn extract_last_json_value(stdout: &str) -> Option<String> {
-    let trimmed = stdout.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    if serde_json::from_str::<serde_json::Value>(trimmed).is_ok() {
-        return Some(trimmed.to_string());
-    }
-
-    let mut starts: Vec<usize> = trimmed
-        .char_indices()
-        .filter(|(_, c)| *c == '{' || *c == '[')
-        .map(|(idx, _)| idx)
-        .collect();
-    starts.reverse();
-
-    for start in starts {
-        let candidate = trimmed[start..].trim();
-        if serde_json::from_str::<serde_json::Value>(candidate).is_ok() {
-            return Some(candidate.to_string());
-        }
-    }
-
-    None
+fn normalize_ccusage_output(stdout: &str) -> Option<serde_json::Value> {
+    normalize_ccusage_output_with(stdout, |candidate| serde_json::from_str(candidate).ok())
 }
 
-fn normalize_ccusage_output(stdout: &str) -> Option<String> {
-    let json_value = extract_last_json_value(stdout)?;
-    let parsed: serde_json::Value = serde_json::from_str(&json_value).ok()?;
-
-    let normalized = match parsed {
-        serde_json::Value::Array(daily) => serde_json::json!({ "daily": daily }),
-        serde_json::Value::Object(map) => {
-            let daily = map.get("daily")?;
-            if !daily.is_array() {
-                return None;
-            }
-            serde_json::Value::Object(map)
+fn normalize_ccusage_output_with(
+    stdout: &str,
+    mut parse: impl FnMut(&str) -> Option<serde_json::Value>,
+) -> Option<serde_json::Value> {
+    // Some package managers prefix JSON with notices. Parse the first complete
+    // suffix and keep the value, without reparsing nested objects or the envelope.
+    let parsed = stdout
+        .match_indices(['{', '['])
+        .find_map(|(start, _)| parse(&stdout[start..]))?;
+    match parsed {
+        daily @ serde_json::Value::Array(_) => {
+            let mut data = serde_json::json!({});
+            data["daily"] = daily;
+            Some(data)
         }
-        _ => return None,
-    };
-
-    serde_json::to_string(&normalized).ok()
+        data if data.get("daily").is_some_and(serde_json::Value::is_array) => Some(data),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
 enum CcusageRunnerResult {
-    Success(String),
+    Success(serde_json::Value),
     Failed,
     TimedOut,
 }
@@ -2900,27 +2868,8 @@ fn format_ccusage_timeout(timeout: std::time::Duration) -> String {
     format!("{:.3}s", timeout.as_secs_f64())
 }
 
-#[cfg(test)]
-fn run_ccusage_with_runner(
-    kind: CcusageRunnerKind,
-    program: &str,
-    opts: &CcusageQueryOpts,
-    provider: CcusageProvider,
-    plugin_id: &str,
-) -> CcusageRunnerResult {
-    run_ccusage_with_runner_deadline(
-        kind,
-        program,
-        opts,
-        provider,
-        plugin_id,
-        ProbeDeadline::none(),
-    )
-}
-
 fn run_ccusage_with_runner_deadline(
-    kind: CcusageRunnerKind,
-    program: &str,
+    runner: CcusageRunner<'_>,
     opts: &CcusageQueryOpts,
     provider: CcusageProvider,
     plugin_id: &str,
@@ -2938,8 +2887,7 @@ fn run_ccusage_with_runner_deadline(
     };
 
     let current = run_ccusage_with_runner_timeout(
-        kind,
-        program,
+        runner,
         opts,
         provider,
         plugin_id,
@@ -2956,8 +2904,7 @@ fn run_ccusage_with_runner_deadline(
                 return CcusageRunnerResult::TimedOut;
             };
             run_ccusage_with_runner_timeout(
-                kind,
-                program,
+                runner,
                 opts,
                 provider,
                 plugin_id,
@@ -2970,18 +2917,21 @@ fn run_ccusage_with_runner_deadline(
 }
 
 fn run_ccusage_with_runner_timeout(
-    kind: CcusageRunnerKind,
-    program: &str,
+    runner: CcusageRunner<'_>,
     opts: &CcusageQueryOpts,
     provider: CcusageProvider,
     plugin_id: &str,
     flavor: CcusageCommandFlavor,
     timeout: std::time::Duration,
 ) -> CcusageRunnerResult {
+    let CcusageRunner {
+        kind,
+        program,
+        enriched_path,
+    } = runner;
     let args = ccusage_runner_args(kind, opts, provider, flavor);
-    let enriched_path = ccusage_enriched_path();
     let mut command = std::process::Command::new(program);
-    configure_ccusage_command(&mut command, &args, enriched_path.as_deref());
+    configure_ccusage_command(&mut command, &args, enriched_path);
 
     if let Some(home_path) = ccusage_home_override(opts, provider) {
         let config = ccusage_provider_config(provider);
@@ -3068,7 +3018,7 @@ fn run_ccusage_with_runner_timeout(
                     "[plugin:{}] ccusage failed for {}: {}",
                     plugin_id,
                     ccusage_runner_label(kind),
-                    err.trim()
+                    redact_log_message(err.trim())
                 );
                 return CcusageRunnerResult::Failed;
             }
@@ -3109,45 +3059,37 @@ fn run_ccusage_with_runner_timeout(
     }
 }
 
-fn run_ccusage_query_with_runners<F>(
-    runners: Vec<(CcusageRunnerKind, String)>,
-    opts: &CcusageQueryOpts,
-    provider: CcusageProvider,
+fn run_ccusage_query_with_runners(
     plugin_id: &str,
-    mut run: F,
-) -> String
-where
-    F: FnMut(
-        CcusageRunnerKind,
-        &str,
-        &CcusageQueryOpts,
-        CcusageProvider,
-        &str,
-    ) -> CcusageRunnerResult,
-{
-    if runners.is_empty() {
-        log::warn!(
-            "[plugin:{}] no package runner found for ccusage query",
-            plugin_id
-        );
-        return serde_json::json!({ "status": "no_runner" }).to_string();
+    deadline: ProbeDeadline,
+    build_path: impl FnOnce() -> Option<OsString>,
+    mut resolve: impl FnMut(CcusageRunnerKind, Option<&OsStr>, ProbeDeadline) -> Option<String>,
+    mut run: impl FnMut(CcusageRunner<'_>) -> CcusageRunnerResult,
+) -> String {
+    if deadline.has_elapsed() {
+        log_probe_deadline_skip(plugin_id, "ccusage discovery");
+        return serde_json::json!({ "status": "runner_failed" }).to_string();
     }
-
-    for (kind, program) in runners {
-        match run(kind, &program, opts, provider, plugin_id) {
-            CcusageRunnerResult::Success(result) => {
-                let data: serde_json::Value = match serde_json::from_str(&result) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        log::warn!(
-                            "[plugin:{}] ccusage normalized payload parse failed: {}",
-                            plugin_id,
-                            e
-                        );
-                        continue;
-                    }
-                };
-                return serde_json::json!({ "status": "ok", "data": data }).to_string();
+    // Share one PATH (including the NVM alias) across discovery and both package versions.
+    let path = build_path();
+    let mut found = false;
+    for kind in ccusage_runner_order() {
+        let program = resolve(kind, path.as_deref(), deadline);
+        if deadline.has_elapsed() {
+            log_probe_deadline_skip(plugin_id, "ccusage discovery");
+            return serde_json::json!({ "status": "runner_failed" }).to_string();
+        }
+        let Some(program) = program else { continue };
+        found = true;
+        match run(CcusageRunner {
+            kind,
+            program: &program,
+            enriched_path: path.as_deref(),
+        }) {
+            CcusageRunnerResult::Success(data) => {
+                let mut response = serde_json::json!({ "status": "ok" });
+                response["data"] = data;
+                return response.to_string();
             }
             CcusageRunnerResult::Failed => {}
             CcusageRunnerResult::TimedOut => {
@@ -3160,6 +3102,13 @@ where
         }
     }
 
+    if !found {
+        log::warn!(
+            "[plugin:{}] no package runner found for ccusage query",
+            plugin_id
+        );
+        return serde_json::json!({ "status": "no_runner" }).to_string();
+    }
     log::warn!(
         "[plugin:{}] ccusage query failed with all available runners",
         plugin_id
@@ -3193,16 +3142,13 @@ fn inject_ccusage<'js>(
                     log::warn!("[plugin:{}] ccusage query already running", pid);
                     return Ok(serde_json::json!({ "status": "runner_failed" }).to_string());
                 };
-                let runners = collect_ccusage_runners(deadline);
                 Ok(run_ccusage_query_with_runners(
-                    runners,
-                    &opts,
-                    provider,
                     &pid,
-                    |kind, program, opts, provider, plugin_id| {
-                        run_ccusage_with_runner_deadline(
-                            kind, program, opts, provider, plugin_id, deadline,
-                        )
+                    deadline,
+                    ccusage_enriched_path,
+                    resolve_ccusage_runner_binary,
+                    |runner| {
+                        run_ccusage_with_runner_deadline(runner, &opts, provider, &pid, deadline)
                     },
                 ))
             },
@@ -5473,8 +5419,7 @@ mod tests {
 
     #[test]
     fn normalize_ccusage_output_converts_empty_array_to_daily_object() {
-        let normalized = normalize_ccusage_output("noise\n[]\n").expect("normalized output");
-        let value: serde_json::Value = serde_json::from_str(&normalized).expect("valid json");
+        let value = normalize_ccusage_output("noise\n[]\n").expect("normalized output");
         assert_eq!(value, serde_json::json!({ "daily": [] }));
     }
 
@@ -5489,8 +5434,7 @@ Saved lockfile
   "totals": { "totalTokens": 123 }
 }
 "#;
-        let normalized = normalize_ccusage_output(output).expect("normalized output");
-        let value: serde_json::Value = serde_json::from_str(&normalized).expect("valid json");
+        let value = normalize_ccusage_output(output).expect("normalized output");
         assert!(value.get("daily").and_then(|v| v.as_array()).is_some());
         assert!(value.get("totals").is_some());
     }
@@ -5499,32 +5443,6 @@ Saved lockfile
     fn normalize_ccusage_output_rejects_invalid_payloads() {
         assert!(normalize_ccusage_output("not-json").is_none());
         assert!(normalize_ccusage_output(r#"{"totals":{"totalTokens":1}}"#).is_none());
-    }
-
-    #[test]
-    fn collect_ccusage_runners_uses_fallback_order() {
-        let runners = collect_ccusage_runners_with(|kind| match kind {
-            CcusageRunnerKind::Bunx => None,
-            CcusageRunnerKind::PnpmDlx => Some("pnpm".to_string()),
-            CcusageRunnerKind::YarnDlx => Some("yarn".to_string()),
-            CcusageRunnerKind::NpmExec => Some("npm".to_string()),
-            CcusageRunnerKind::Npx => Some("npx".to_string()),
-        });
-        assert_eq!(
-            runners,
-            vec![
-                (CcusageRunnerKind::PnpmDlx, "pnpm".to_string()),
-                (CcusageRunnerKind::YarnDlx, "yarn".to_string()),
-                (CcusageRunnerKind::NpmExec, "npm".to_string()),
-                (CcusageRunnerKind::Npx, "npx".to_string()),
-            ]
-        );
-    }
-
-    #[test]
-    fn collect_ccusage_runners_returns_empty_when_none_available() {
-        let runners = collect_ccusage_runners_with(|_| None);
-        assert!(runners.is_empty());
     }
 
     #[test]
@@ -5548,20 +5466,19 @@ Saved lockfile
 
     #[test]
     fn ccusage_timeout_stops_runner_fallback() {
-        let opts = CcusageQueryOpts::default();
-        let runners = vec![
-            (CcusageRunnerKind::Bunx, "bunx".to_string()),
-            (CcusageRunnerKind::Npx, "npx".to_string()),
-        ];
+        let mut probes = Vec::new();
         let mut calls = Vec::new();
 
         let result = run_ccusage_query_with_runners(
-            runners,
-            &opts,
-            CcusageProvider::Codex,
             "codex",
-            |kind, _, _, _, _| {
-                calls.push(kind);
+            ProbeDeadline::none(),
+            || None,
+            |kind, _, _| {
+                probes.push(kind);
+                Some("fixture".to_string())
+            },
+            |runner| {
+                calls.push(runner.kind);
                 CcusageRunnerResult::TimedOut
             },
         );
@@ -5569,6 +5486,7 @@ Saved lockfile
         let value: serde_json::Value = serde_json::from_str(&result).expect("valid status json");
         assert_eq!(value["status"], "runner_failed");
         assert_eq!(calls, vec![CcusageRunnerKind::Bunx]);
+        assert_eq!(probes, calls);
     }
 
     #[cfg(unix)]
@@ -5621,16 +5539,20 @@ esac
             home_path: None,
             claude_path: None,
         };
-        let result = run_ccusage_with_runner(
-            CcusageRunnerKind::Bunx,
-            script_path.to_string_lossy().as_ref(),
+        let result = run_ccusage_with_runner_deadline(
+            CcusageRunner {
+                kind: CcusageRunnerKind::Bunx,
+                program: script_path.to_str().unwrap(),
+                enriched_path: None,
+            },
             &opts,
             CcusageProvider::Codex,
             "codex",
+            ProbeDeadline::none(),
         );
         assert_eq!(
             result,
-            CcusageRunnerResult::Success(r#"{"daily":[]}"#.to_string())
+            CcusageRunnerResult::Success(serde_json::json!({"daily":[]}))
         );
 
         let calls = std::fs::read_to_string(&args_path).expect("read args log");
@@ -5733,7 +5655,7 @@ esac
         std::fs::write(
             &program,
             format!(
-                "#!/bin/sh\necho $$ > \"{}\"\nsleep 30 &\necho $! > \"{}\"\nprintf '{{\"daily\":[]}}\\n'\n",
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then exit 0; fi\necho $$ > \"{}\"\nsleep 30 &\necho $! > \"{}\"\nprintf '{{\"daily\":[]}}\\n'\n",
                 group_path.display(),
                 descendant_path.display(),
             ),
@@ -5743,12 +5665,25 @@ esac
             .expect("make fake runner executable");
         let cleanup = FixtureProcessGroup(group_path.clone());
 
+        // Production runs --version before executing the package. Keep the first
+        // launch cost of a new executable outside this inherited-pipe deadline.
+        assert!(
+            Command::new(&program)
+                .arg("--version")
+                .status()
+                .expect("check fake runner")
+                .success()
+        );
+
         let (sender, receiver) = mpsc::channel();
         let worker = std::thread::spawn(move || {
             let started = Instant::now();
             let result = run_ccusage_with_runner_deadline(
-                CcusageRunnerKind::Bunx,
-                program.to_str().unwrap(),
+                CcusageRunner {
+                    kind: CcusageRunnerKind::Bunx,
+                    program: program.to_str().unwrap(),
+                    enriched_path: None,
+                },
                 &CcusageQueryOpts::default(),
                 CcusageProvider::Codex,
                 "codex",
@@ -5868,8 +5803,11 @@ wait
         let timeout = Duration::from_secs(5);
         let start = Instant::now();
         let result = run_ccusage_with_runner_timeout(
-            CcusageRunnerKind::Bunx,
-            script_path.to_string_lossy().as_ref(),
+            CcusageRunner {
+                kind: CcusageRunnerKind::Bunx,
+                program: script_path.to_str().unwrap(),
+                enriched_path: None,
+            },
             &opts,
             CcusageProvider::Codex,
             "codex",

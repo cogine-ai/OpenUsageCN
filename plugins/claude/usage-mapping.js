@@ -1,4 +1,34 @@
 (function () {
+  function weeklyProducts(ctx, data, lines) {
+    if (data.seven_day_breakdown == null) return
+    const invalid = () => ctx.host.log.warn("Claude weekly product shares are invalid")
+    const rows = data.seven_day_breakdown.rows
+    if (!Array.isArray(rows) || rows.length > 32 ||
+        !Number.isFinite(data.seven_day.utilization) ||
+        data.seven_day.utilization < 0 || data.seven_day.utilization > 100) return invalid()
+    const keys = new Set()
+    const products = []
+    let total = 0
+    for (const row of rows) {
+      const key = typeof row?.key === "string" ? row.key.trim() : ""
+      const percent = row?.percent
+      if (!/^[\w.-]{1,64}$/.test(key) || keys.has(key) ||
+          !Number.isFinite(percent) || percent < 0 || percent > 100 ||
+          (row.display_name != null && typeof row.display_name !== "string")) return invalid()
+      const name = row.display_name?.trim() || key
+      if (/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(name) ||
+          Array.from(name).length > 80) return invalid()
+      keys.add(key)
+      total += percent
+      if (percent > 0) products.push({ name, percent })
+    }
+    // Whole-percent rounding across four products can move the sum by two points.
+    if (Math.abs(total - 100) > 2) return invalid()
+    for (const { name, percent } of products.sort((a, b) => b.percent - a.percent)) {
+      lines.push(ctx.line.text({ label: "Weekly Share · " + name, value: percent + "%" }))
+    }
+  }
+
   function scopedWeekly(ctx, data, lines) {
     if (data.limits == null) return
     if (!Array.isArray(data.limits)) {
@@ -61,5 +91,5 @@
     }
   }
 
-  globalThis.__openusage_claude_usage = { scopedWeekly, extraUsage }
+  globalThis.__openusage_claude_usage = { scopedWeekly, extraUsage, weeklyProducts }
 })()

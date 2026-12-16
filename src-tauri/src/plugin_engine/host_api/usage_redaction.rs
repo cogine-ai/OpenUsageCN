@@ -1,7 +1,7 @@
 pub(super) fn response_body(plugin: &str, path: &str, body: &str) -> Option<String> {
     // These private billing/auth payloads can contain identities and secondary model keys,
     // including fields unknown to the generic JSON scrubber. Never log partial bodies.
-    if matches!(plugin, "mimo" | "xai" | "opencode-go" | "claude-platform" | "litellm" | "siliconflow" | "workbuddy" | "trae-cn" | "muse") {
+    if matches!(plugin, "deepseek" | "mimo" | "xai" | "opencode-go" | "claude-platform" | "litellm" | "siliconflow" | "workbuddy" | "trae-cn" | "muse") {
         return Some("[REDACTED PROVIDER BILLING RESPONSE]".into());
     }
     let endpoint = path.split('?').next().unwrap_or(path);
@@ -188,7 +188,7 @@ mod tests {
     }
     #[test]
     fn new_billing_providers_suppress_every_response_including_malformed_identity_data() {
-        for provider in ["mimo", "xai", "opencode-go", "claude-platform", "litellm", "siliconflow", "workbuddy", "trae-cn", "muse"] {
+        for provider in ["deepseek", "mimo", "xai", "opencode-go", "claude-platform", "litellm", "siliconflow", "workbuddy", "trae-cn", "muse"] {
             for body in [r#"{"UserEmail":"private@example.invalid","Result":{"Token":"secret-device"},"api_key":"secret-model"}"#, "broken secret-model private@example.invalid"] {
                 assert_eq!(redact_plugin_http_response_body(provider, "https://example.invalid/private", body), "[REDACTED PROVIDER BILLING RESPONSE]");
             }

@@ -5,6 +5,8 @@ import { makeCtx } from "../test-helpers.js"
 const BALANCE_URL = "https://api.deepseek.com/user/balance"
 
 async function loadPlugin() {
+  const manifest = JSON.parse(readFileSync("plugins/deepseek/plugin.json", "utf8"))
+  for (const file of manifest.supportingScripts ?? []) await import("./" + file)
   await import("./plugin.js")
   return globalThis.__openusage_plugin
 }
@@ -30,9 +32,20 @@ describe("deepseek plugin", () => {
     expect(manifest).toMatchObject({ id: "deepseek", name: "DeepSeek", brandColor: "#5786FE" })
     expect(manifest.lines.map((line) => line.label)).toEqual([
       "API Access", "CNY Balance", "USD Balance", "CNY Granted",
-      "CNY Topped Up", "USD Granted", "USD Topped Up",
+      "CNY Topped Up", "USD Granted", "USD Topped Up", "Balance",
     ])
     expect(icon).toContain('fill="currentColor"')
+  })
+
+  it("keeps the API key path as default and shows only the chosen secret", () => {
+    const { config } = JSON.parse(readFileSync("plugins/deepseek/plugin.json", "utf8"))
+    expect(config.fields).toMatchObject([
+      { id: "source", default: "apiKey", options: [{ value: "apiKey" }, { value: "platform" }] },
+      { id: "apiKey", type: "secret", defaultSource: true, environmentVariables: ["DEEPSEEK_API_KEY"],
+        visibleWhen: { field: "source", values: ["apiKey"] } },
+      { id: "platformToken", type: "secret", required: true, visibleWhen: { field: "source", values: ["platform"] } },
+    ])
+    expect(config.fields[2].environmentVariables).toBeUndefined()
   })
 
   it("requires a key and reads only the DeepSeek environment fallback", async () => {
@@ -52,7 +65,7 @@ describe("deepseek plugin", () => {
     setResponse(ctx, { is_available: false, balance_infos: [] })
     const plugin = await loadPlugin()
 
-    plugin.probe(ctx)
+    expect(plugin.probe(ctx).plan).toBe("API Key")
 
     expect(ctx.host.env.get).not.toHaveBeenCalled()
     expect(ctx.host.http.request).toHaveBeenCalledWith({

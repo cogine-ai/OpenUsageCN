@@ -64,7 +64,7 @@
     return data
   }
 
-  function probe(ctx) {
+  function apiBalance(ctx) {
     const apiKey = loadApiKey(ctx)
     if (!apiKey) {
       ctx.host.log.error("DeepSeek API key is not configured")
@@ -97,8 +97,95 @@
     if (data.is_available && seen.size === 0) {
       invalidResponse(ctx, "available account has no balance entries")
     }
-    return { lines }
+    return { plan: "API Key", lines }
   }
 
-  globalThis.__openusage_plugin = { id: "deepseek", probe }
+  function failure(status, message) {
+    const error = new Error(message)
+    error.reportStatus = status
+    return error
+  }
+
+  // A Platform session covers a whole account. Never borrow credentials from the other source.
+  function platformToken(ctx) {
+    const source = ctx.host.config.get("source") ?? "apiKey"
+    if (source === "apiKey") return null
+    if (source !== "platform") throw failure("error", "Choose a DeepSeek source in Settings.")
+    const raw = ctx.host.config.get("platformToken")
+    const token = typeof raw === "string" ? raw.trim() : ""
+    if (!token) throw failure("authExpired", "No DeepSeek Platform token found. Add it in Settings.")
+    if (token.length < 20 || /^sk-/i.test(token) || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
+      throw failure("authExpired", "DeepSeek Platform token invalid. Check your session in Settings.")
+    }
+    return token
+  }
+
+  function platformGet(ctx, token, path) {
+    let response
+    try {
+      response = ctx.util.request({
+        method: "GET", url: "https://platform.deepseek.com/api/v0/" + path,
+        headers: { Authorization: "Bearer " + token, Accept: "application/json", "x-client-platform": "web" },
+        timeoutMs: 15000,
+      })
+    } catch (_) {
+      throw failure("error", "DeepSeek Platform request failed. Check your connection.")
+    }
+    const body = ctx.util.tryParseJson(response.bodyText)
+    const codes = [body?.code, body?.data?.biz_code]
+    if (response.status === 401 || codes.some(code => code === 40002 || code === 40003)) {
+      throw failure("authExpired", "DeepSeek Platform session expired. Update your token in Settings.")
+    }
+    if (response.status === 403) throw failure("permissionDenied", "DeepSeek Platform denied access. Check account permissions.")
+    if (response.status === 429) throw failure("rateLimited", "DeepSeek Platform is limiting requests. Try again later.")
+    if (response.status !== 200 || codes.some(code => code !== undefined && code !== 0)) {
+      throw failure("error", "DeepSeek Platform request failed. Try again later.")
+    }
+    const data = body?.data?.biz_data
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw failure("error", "DeepSeek Platform response invalid. Try again later.")
+    }
+    return data
+  }
+
+  function platformBalance(ctx, token) {
+    const data = platformGet(ctx, token, "users/get_user_summary")
+    const currencies = new Map()
+    for (const [wallets, field] of [[data.normal_wallets, "paid"], [data.bonus_wallets, "granted"]]) {
+      if (!Array.isArray(wallets)) invalidResponse(ctx, "missing wallet list")
+      for (const wallet of wallets) {
+        const currency = wallet?.currency
+        if (currency !== "CNY" && currency !== "USD") invalidResponse(ctx, "unsupported wallet currency")
+        const totals = currencies.get(currency) || { paid: 0, granted: 0 }
+        totals[field] += typeof wallet.balance === "number" ? wallet.balance : parseAmount(ctx, wallet.balance, "wallet balance")
+        if (!Number.isFinite(totals.paid + totals.granted)) invalidResponse(ctx, "invalid wallet total")
+        currencies.set(currency, totals)
+      }
+    }
+    const lines = []
+    for (const [currency, totals] of currencies) {
+      lines.push(ctx.line.text({ label: currency + " Balance", value: formatAmount(currency, totals.paid + totals.granted) }))
+      lines.push(ctx.line.text({ label: currency + " Granted", value: formatAmount(currency, totals.granted) }))
+      lines.push(ctx.line.text({ label: currency + " Topped Up", value: formatAmount(currency, totals.paid) }))
+    }
+    if (!lines.length) lines.push(ctx.line.badge({ label: "Balance", text: "暂无钱包" }))
+    return { plan: "Platform", lines }
+  }
+
+  function probe(ctx) {
+    try {
+      const token = platformToken(ctx)
+      return token === null ? apiBalance(ctx) : platformBalance(ctx, token)
+    } catch (error) {
+      if (!error.reportStatus) throw error
+      ctx.host.log.error("DeepSeek Platform balance unavailable: " + error.reportStatus)
+      throw error.message
+    }
+  }
+
+  function probeReports(ctx) {
+    return globalThis.__deepseekReports(ctx, platformToken, platformGet)
+  }
+
+  globalThis.__openusage_plugin = { id: "deepseek", probe, probeReports }
 })()

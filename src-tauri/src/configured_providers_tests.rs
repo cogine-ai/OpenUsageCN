@@ -167,3 +167,12 @@ fn go_key_replacement_requires_a_valid_quota_before_changing_storage() {
     let updated: Value = serde_json::from_slice(&std::fs::read(&configuration.path).unwrap()).unwrap();
     assert_eq!(updated["providers"]["opencode-go"]["apiKey"], "good-go");
 }
+
+#[test]
+fn deepseek_platform_session_does_not_read_or_depend_on_an_api_key() {
+    assert!(supports("deepseek"));
+    let fields = config_fields("deepseek").unwrap();
+    let platform = HashMap::from([("source".to_string(), json!("platform"))]);
+    assert!(required_environment("deepseek", &fields, &platform).is_empty());
+    assert_eq!(required_environment("deepseek", &fields, &HashMap::new()), ["DEEPSEEK_API_KEY"]);
+}

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button"
 import { useAppUiStore } from "@/stores/app-ui-store"
 import { ProviderAccountControls } from "@/components/provider-account-controls"
 import { ProviderCard } from "@/components/provider-card"
@@ -75,7 +76,16 @@ export function ProviderDetailPage({
       {plugin.meta.id === "codex" ? <CodexUsageHistory
         sourceRefreshing={plugin.loading} lastUpdatedAt={plugin.lastUpdatedAt}
       /> : null}
-      {plugin.meta.id === "openrouter" ? <ServerUsageReports
+      {plugin.meta.id === "deepseek" && !plugin.loading && !plugin.error && plugin.data?.plan === "API Key" && (
+        <section className="mt-4 space-y-2 rounded-lg border p-3">
+          <h3 className="text-sm font-semibold">用量历史</h3>
+          <p className="text-xs text-muted-foreground">API Key 仅支持余额查询。切换为平台会话后，余额与近 30 天用量均来自该平台账号。</p>
+          <Button size="sm" variant="outline" onClick={() => openConnection("deepseek", "config", "platformToken")}>
+            连接 DeepSeek 开放平台
+          </Button>
+        </section>
+      )}
+      {plugin.meta.id === "openrouter" || (plugin.meta.id === "deepseek" && plugin.data?.plan === "Platform" && !plugin.error) ? <ServerUsageReports
         key={`${plugin.meta.id}:${plugin.loading}:${plugin.lastUpdatedAt}`}
         providerId={plugin.meta.id}
         sourceRefreshing={plugin.loading}

@@ -124,7 +124,7 @@ Opening the page, switching sources, or refreshing quota does not launch the loc
 Switching to **官方统计** clears the displayed estimate; returning requires a new explicit load.
 Refreshing quota while viewing an estimate leaves it visible.
 
-History reads the current `CODEX_HOME` logs, or the default Codex directory, through `ccusage`.
+History reads the current `CODEX_HOME` logs, or the default Codex directory, through `ccusage`. The app stops checking other package runners after the first successful result.
 The window includes today and the preceding 30 calendar days. Costs are estimates at API prices;
 local logs may include several sessions and accounts, so these totals are not an account bill.
 
