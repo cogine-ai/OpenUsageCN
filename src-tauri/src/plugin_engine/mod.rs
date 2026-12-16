@@ -1,4 +1,5 @@
 pub(crate) mod account_runtime;
+pub(crate) mod antigravity;
 pub(crate) mod cursor_credentials;
 pub(crate) mod endpoint_url;
 pub mod host_api;

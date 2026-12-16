@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { useCallback, useEffect, useRef } from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { PluginMeta } from "@/lib/plugin-types"
@@ -67,7 +68,7 @@ export function usePaceNotifications({
       const nowMs = Date.now()
 
       for (const [providerId, pluginState] of Object.entries(inputs.pluginStates)) {
-        if (!enabledIds.has(providerId) || !pluginState.data) continue
+        if (providerId === ANTIGRAVITY_CLI || !enabledIds.has(providerId) || !pluginState.data) continue
         for (const line of overviewLines(providerId, pluginState.data.lines)) {
           if (line.type !== "progress") continue
           const key = `${providerId}:${line.label}`

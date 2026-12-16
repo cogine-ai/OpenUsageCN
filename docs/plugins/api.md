@@ -671,6 +671,13 @@ ctx.line.progress({
 })
 ```
 
+## Antigravity CLI
+
+Only the bundled `antigravity-cli` provider receives `ctx.host.antigravity.usage()`. It takes no
+arguments and returns a JSON string from the official CLI or a short error code. A user must
+enable the provider and explicitly refresh it. The host controls the executable, arguments and
+time budget. The plugin does not receive the CLI login credentials.
+
 ## ccusage (Token Usage)
 
 > macOS only for bundled launch plugins. The Windows MVP does not run `ccusage`; plugins must omit these local token metrics on Windows.

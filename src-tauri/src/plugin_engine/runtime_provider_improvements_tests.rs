@@ -259,3 +259,25 @@ fn cursor_monthly_only_bindings_keep_the_original_error_when_personal_billing_is
         );
     }
 }
+
+#[test]
+fn antigravity_cli_quota_uses_the_official_command_without_other_host_access() {
+    let output = probe("antigravity-cli", r#"
+        ctx.host.keychain.readGenericPassword = denied;
+        ctx.host.fs.exists = denied;
+        ctx.host.antigravity = {usage: () => {
+          calls.push("usage");
+          return JSON.stringify({status:"SUCCESS",command:{name:"usage",data:{
+            groups:[{buckets:[
+              {id:"gemini-5h",window:"5h",remaining_fraction:0.75,reset_time:"2028-02-29T03:02:03.123456+02:00"},
+              {id:"3p-weekly",window:"weekly",remaining_fraction:0}
+            ]}]
+          }}});
+        }};
+    "#).unwrap();
+    assert_eq!(output["calls"], json!(["usage"]));
+    assert_eq!(output["logs"], json!([]));
+    assert_eq!(line(&output, "Gemini 5h")["used"].as_f64(), Some(25.0));
+    assert_eq!(line(&output, "Gemini 5h")["resetsAt"], "2028-02-29T01:02:03.123Z");
+    assert_eq!(line(&output, "Other Weekly")["used"].as_f64(), Some(100.0));
+}

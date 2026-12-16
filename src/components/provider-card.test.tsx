@@ -327,3 +327,15 @@ describe("ProviderCard", () => {
   })
 
 })
+
+it("offers a deliberate first Antigravity read and shows the last read time afterward", async () => {
+  const onRetry = vi.fn()
+  const props = {providerId: "antigravity-cli", name: "Antigravity", displayMode: "left" as const, onRetry}
+  const {rerender} = render(<ProviderCard {...props} />)
+  expect(onRetry).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole("button", {name: "读取 Antigravity 额度"}))
+  expect(onRetry).toHaveBeenCalledTimes(1)
+  const time = Date.parse("2026-12-01T01:23:45Z")
+  rerender(<ProviderCard {...props} lastUpdatedAt={time} />)
+  expect(screen.getByText(/上次读取/).querySelector("time")).toHaveAttribute("datetime", new Date(time).toISOString())
+})

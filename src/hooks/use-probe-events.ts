@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { useCallback, useEffect, useRef } from "react"
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
 import { invoke } from "@tauri-apps/api/core"
@@ -308,6 +309,8 @@ export function useProbeEvents({ onResult, onBatchComplete, onAccountSwitch }: U
       const result = await invoke<ProbeBatchStarted>("start_probe_batch", {
         batchId,
         pluginIds,
+        ...(options.manual && pluginIds.length === 1 && pluginIds[0] === ANTIGRAVITY_CLI
+          ? { manualAntigravity: true } : {}),
         ...(options.authorizeCursorDesktop ? { authorizeCursorDesktop: true } : {}),
       })
       if (options.onInterrupted && pluginIds.some((id) => !result.pluginIds.includes(id))) {

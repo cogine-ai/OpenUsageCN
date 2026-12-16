@@ -145,3 +145,13 @@ it("repairs a DeepSeek platform session without switching to the API key", () =>
     action: "config", focusField: "platformToken",
   })
 })
+
+it.each([
+  ["not found", "local", "未找到 Antigravity CLI"],
+  ["upgrade required", "local", "需要更新 Antigravity CLI"],
+  ["usage failed", "local", "请检查 Antigravity 登录"],
+  ["timed out", "retry", "读取 Antigravity 额度超时"],
+  ["response invalid", "retry", "无法识别 Antigravity 额度"],
+])("explains Antigravity CLI %s without asking for credentials", (reason, action, title) => {
+  expect(getPluginRecovery("Antigravity CLI " + reason + ".", "antigravity-cli")).toMatchObject({action, title})
+})

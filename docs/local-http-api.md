@@ -60,7 +60,9 @@ Perplexity website subscription resources (`subscriptionCredits`, `purchasedCred
 `promotionalCredits`, `organizationCredits`) are distinct from desktop/API credits.
 They retain the service's credit units; a member cap is not an organization balance.
 
-Antigravity is unavailable through the API. Requests scoped to `antigravity` return `404`.
+On macOS, `antigravity-cli` exposes the last manual reading after you enable Antigravity.
+The server never launches the CLI. Check the timestamp and stale status before using a cached
+reading. The old `antigravity` identifier remains unavailable.
 
 Server Reports are separate on-demand data and are not exposed by these cached quota routes.
 OpenRouter's displayed management-Key aggregates and BYOK text are not silently converted into a
@@ -213,6 +215,7 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `codex` | `session`, `weekly`, `spark`, `sparkWeekly`, `codeReview` |
 | `copilot` | `premiumCredits`, `chat`, `completions` |
 | `cursor` | `credits`, `totalUsage`, `weekly`, `requests`, `autoUsage`, `apiUsage`, `grokBotUsage`, `onDemand` |
+| `antigravity-cli` | `gemini5h`, `geminiWeekly`, `argonWeekly`, `other5h`, `otherWeekly` |
 | `deepseek` | None; balance is text in `/v1/usage` |
 | `devin` | `weekly`, `daily` |
 | `doubao` | `codingSession`, `codingWeekly`, `codingMonthly`, `agentSession`, `agentWeekly`, `agentMonthly` |

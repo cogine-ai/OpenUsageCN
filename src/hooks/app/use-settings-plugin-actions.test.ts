@@ -166,6 +166,20 @@ describe("useSettingsPluginActions", () => {
     expect(savePluginSettingsMock).toHaveBeenCalledWith({ order: ["b", "a"], disabled: [] })
   })
 
+  it("enables Antigravity without probing it", () => {
+    const startBatch = vi.fn().mockResolvedValue([])
+    const setPluginSettings = vi.fn()
+    const setLoadingForPlugins = vi.fn()
+    const { result } = renderHook(() => useSettingsPluginActions({
+      pluginSettings: { order: ["antigravity-cli"], disabled: ["antigravity-cli"] },
+      setPluginSettings, setLoadingForPlugins, setErrorForPlugins: vi.fn(), startBatch, scheduleTrayIconUpdate: vi.fn(),
+    }))
+    act(() => result.current.handleToggle("antigravity-cli"))
+    expect(setPluginSettings).toHaveBeenCalledWith({ order: ["antigravity-cli"], disabled: [] })
+    expect(startBatch).not.toHaveBeenCalled()
+    expect(setLoadingForPlugins).not.toHaveBeenCalled()
+  })
+
   it("enables and disables plugins with correct side effects", () => {
     const setPluginSettings = vi.fn()
     const setLoadingForPlugins = vi.fn()

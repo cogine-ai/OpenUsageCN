@@ -1,3 +1,4 @@
+import { allowsBatchRefresh } from "@/lib/manual-usage"
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react"
 import {
   getEnabledPluginIds,
@@ -98,7 +99,7 @@ function getResetBoundaryScheduleSignature(
   if (!pluginSettings) return ""
 
   return JSON.stringify(
-    getEnabledPluginIds(pluginSettings).map((pluginId) => [
+    getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh).map((pluginId) => [
       pluginId,
       (pluginStates[pluginId]?.data?.lines ?? [])
         .flatMap((line) => line.type === "progress" && line.resetsAt ? [line.resetsAt] : []),
@@ -142,7 +143,7 @@ export function useProbeAutoUpdate({
       return
     }
 
-    const enabledIds = getEnabledPluginIds(pluginSettings)
+    const enabledIds = getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh)
     if (enabledIds.length === 0) {
       setAutoUpdateNextAt(null)
       return
@@ -191,7 +192,7 @@ export function useProbeAutoUpdate({
   useEffect(() => {
     if (!pluginSettings || autoUpdateNextAt === null) return
 
-    const enabledIds = getEnabledPluginIds(pluginSettings)
+    const enabledIds = getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh)
     const plan = getResetBoundaryRefreshPlan({
       enabledIds,
       pluginStates: pluginStatesRef.current,
@@ -261,7 +262,7 @@ export function useProbeAutoUpdate({
 
   const resetAutoUpdateSchedule = useCallback(() => {
     if (!pluginSettings) return
-    const enabledIds = getEnabledPluginIds(pluginSettings)
+    const enabledIds = getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh)
     /* v8 ignore start */
     if (enabledIds.length === 0) {
       setAutoUpdateNextAt(null)

@@ -75,7 +75,9 @@ fn execute(
             return 2;
         }
     };
-    let result = match read(Some(&args.provider_id), args.force) {
+    // Guard may run in automation. It may only inspect cached Antigravity data.
+    let force = args.force && args.provider_id != crate::manual_usage::ANTIGRAVITY;
+    let result = match read(Some(&args.provider_id), force) {
         Ok(read) => evaluate(
             &args,
             &read.envelope,
@@ -88,6 +90,7 @@ fn execute(
         }
         Err(error) => {
             let message = match error {
+                LimitsReadError::AntigravityDisabled => crate::manual_usage::DISABLED,
                 LimitsReadError::NoDataDirectory => {
                     "could not locate the OpenUsageCN data directory"
                 }

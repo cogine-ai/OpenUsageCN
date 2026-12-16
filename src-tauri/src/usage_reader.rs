@@ -21,6 +21,7 @@ pub(crate) struct LimitsRead {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum LimitsReadError {
     UnknownProvider(String),
+    AntigravityDisabled,
     NoDataDirectory,
     NoProviderPlugins,
 }
@@ -68,6 +69,9 @@ pub(crate) fn read_limits_once(
         Some(provider_id) => {
             if !known_provider_ids.iter().any(|known| known == provider_id) {
                 return Err(LimitsReadError::UnknownProvider(provider_id.to_string()));
+            }
+            if provider_id == crate::manual_usage::ANTIGRAVITY && !crate::manual_usage::enabled() {
+                return Err(LimitsReadError::AntigravityDisabled);
             }
             vec![provider_id.to_string()]
         }
@@ -125,12 +129,11 @@ pub(crate) fn read_limits_once(
     let now = time::OffsetDateTime::now_utc();
     let refresh_ids: Vec<String> = selected_ids
         .iter()
-        .filter(|provider_id| {
-            force
-                || local_http_api::cache::snapshot_for_provider(provider_id)
-                    .map(|snapshot| local_http_api::limits::snapshot_is_stale(&snapshot, now))
-                    .unwrap_or(true)
-        })
+        .filter(|id| crate::manual_usage::should_refresh(id, provider_id, force, || {
+            local_http_api::cache::snapshot_for_provider(id)
+                .map(|snapshot| local_http_api::limits::snapshot_is_stale(&snapshot, now))
+                .unwrap_or(true)
+        }))
         .cloned()
         .collect();
     let selected_plugins: Vec<LoadedPlugin> = refresh_ids

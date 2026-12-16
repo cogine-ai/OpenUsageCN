@@ -39,6 +39,9 @@ pub(super) fn enabled_plugin_ids_ordered(state: &CacheState) -> Vec<String> {
     let (settings_order, disabled, has_settings) = read_plugin_settings(&state.settings_data_dir);
     let default_enabled: HashSet<&str> = DEFAULT_ENABLED_PLUGINS.iter().copied().collect();
     let is_enabled = |id: &str| {
+        if id == crate::manual_usage::ANTIGRAVITY {
+            return settings_order.iter().any(|saved| saved == id) && !disabled.contains(id);
+        }
         if has_settings {
             !disabled.contains(id)
         } else {

@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { useState } from "react"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import { useNowTicker } from "@/hooks/use-now-ticker"
@@ -57,7 +58,7 @@ function attentionItems(plugins: PluginDisplayState[], nowMs: number) {
       }
       continue
     }
-    if (!data || lastUpdatedAt === null) continue
+    if (!data || lastUpdatedAt === null || providerId === ANTIGRAVITY_CLI) continue
     for (const line of overviewLines(providerId, data.lines)) {
       if (line.type !== "progress" || line.format.kind === "dollars") continue
       const observation = quotaObservation(line, nowMs)

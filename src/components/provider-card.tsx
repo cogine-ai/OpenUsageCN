@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { Fragment, useMemo } from "react"
 import { ExternalLink, Hourglass, RefreshCw, Wrench } from "lucide-react"
 import { openUrl } from "@tauri-apps/plugin-opener"
@@ -76,6 +77,7 @@ export function ProviderCard({
   timeFormatMode = "auto",
   onResetTimerDisplayModeToggle,
 }: ProviderCardProps) {
+  const manualOnly = providerId === ANTIGRAVITY_CLI
   const recovery = error ? getPluginRecovery(error, providerId, capabilities) : null
   const needsRepair = recovery && recovery.action !== "retry" && onRecovery
   const providerStatus = useProviderStatus(providerId ?? "", providerId ? statusPage : undefined)
@@ -155,7 +157,7 @@ export function ProviderCard({
         <div className="flex items-center justify-between mb-2">
           <div className="relative flex items-center">
             <h2 className="text-lg font-semibold" style={{ transform: "translateZ(0)" }}>{name}</h2>
-            {onRetry && (
+            {onRetry && (!manualOnly || loading || hasStaleData || error) && (
               loading ? (
                 <Button
                   variant="ghost"
@@ -229,6 +231,20 @@ export function ProviderCard({
             </Badge>
           )}
         </div>
+        {manualOnly && (
+          <div className="mb-2 space-y-2 text-xs text-muted-foreground">
+            {lastUpdatedAt != null ? (
+              <p>仅手动刷新 · 上次读取 <time dateTime={new Date(lastUpdatedAt).toISOString()}>
+                {new Date(lastUpdatedAt).toLocaleString("zh-CN", { dateStyle: "short", timeStyle: "short" })}
+              </time></p>
+            ) : !loading && !error && (
+              <>
+                <p>使用本机登录的 Antigravity CLI 读取额度。仅在此处手动刷新。</p>
+                {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>读取 Antigravity 额度</Button>}
+              </>
+            )}
+          </div>
+        )}
         {visibleLinks.length > 0 && (
           <div className="mb-2 -mt-0.5 flex flex-wrap gap-1.5">
             {visibleLinks.map((link) => (

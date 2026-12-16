@@ -216,6 +216,14 @@ describe("useSettingsBootstrap", () => {
     getEnabledPluginIdsMock.mockReturnValue(["codex"])
   })
 
+  it("leaves enabled Antigravity idle on startup", async () => {
+    const args = createArgs()
+    getEnabledPluginIdsMock.mockReturnValue(["codex", "antigravity-cli"])
+    renderHook(() => useSettingsBootstrap(args))
+    await waitFor(() => expect(args.startBatch).toHaveBeenCalledWith(["codex"]))
+    expect(args.setLoadingForPlugins).toHaveBeenCalledWith(["codex"])
+  })
+
   it("disables autostart when applyStartOnLogin receives false", async () => {
     const args = createArgs()
     const { result } = renderHook(() => useSettingsBootstrap(args))

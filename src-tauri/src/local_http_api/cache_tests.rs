@@ -335,7 +335,7 @@ fn removed_provider_settings_cannot_expose_its_cached_usage() {
         ]),
     )
     .expect("save fixture cache");
-    init(&dir, vec!["codex".into()], "test".into());
+    init(&dir, vec!["codex".into(), "antigravity-cli".into()], "test".into());
 
     assert_eq!(enabled_provider_ids(), ["codex"]);
     let snapshots = enabled_snapshots_ordered(&cache_state().lock().unwrap());
@@ -483,4 +483,27 @@ fn snapshot_with_progress_line_round_trips() {
     let deserialized: CachedPluginSnapshot = serde_json::from_str(&json).unwrap();
     assert_eq!(deserialized.provider_id, "claude");
     assert_eq!(deserialized.lines.len(), 1);
+}
+
+#[test]
+#[serial]
+fn antigravity_enabling_and_pausing_control_both_snapshot_and_probe() {
+    let dir = temp_dir("manual-antigravity-cache");
+    std::fs::create_dir_all(&dir).unwrap();
+    let id = crate::manual_usage::ANTIGRAVITY;
+    let ids = vec![id.to_string()];
+    save_cache(&dir, &HashMap::from([(id.into(), make_snapshot(id, "Antigravity"))])).unwrap();
+    init(&dir, ids.clone(), "test".into());
+    let settings = dir.join(SETTINGS_FILE_NAME);
+    for (raw, enabled) in [
+        (r#"{"plugins":{"order":["antigravity"],"disabled":[]}}"#, false),
+        (r#"{"plugins":{"order":["antigravity-cli"],"disabled":[]}}"#, true),
+        (r#"{"plugins":{"order":["antigravity-cli"],"disabled":["antigravity-cli"]}}"#, false),
+    ] {
+        std::fs::write(&settings, raw).unwrap();
+        assert_eq!(crate::manual_usage::validate_batch(Some(&ids), true).is_ok(), enabled);
+        assert_eq!(crate::manual_usage::get_antigravity_snapshot().is_some(), enabled);
+        assert_eq!(!enabled_snapshots_ordered(&cache_state().lock().unwrap()).is_empty(), enabled);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

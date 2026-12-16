@@ -19,7 +19,7 @@ All alerts are off by default. Existing preferences are preserved and the new un
 
 The first successful reading after launch or an account change establishes a baseline and does not notify. A continuing condition is not repeated. Unused quota triggers at most once per metric and reset cycle. The other alerts can also recur after recovery. Disabled providers do not send alerts.
 
-The app checks current readings locally every five minutes and after successful updates. Enabling an alert can deliver a pending change since the baseline. No extra provider requests are needed.
+Manual Antigravity snapshots do not trigger automatic quota warnings. The app checks current readings locally every five minutes and after successful updates. Enabling an alert can deliver a pending change since the baseline. No extra provider requests are needed.
 
 If macOS permission is denied, use the Settings button to open System Settings. A failed delivery is logged and retried on a later evaluation instead of being marked as sent.
 

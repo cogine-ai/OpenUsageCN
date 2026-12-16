@@ -11,6 +11,7 @@ mod configured_providers;
 mod cursor_history;
 mod global_shortcut;
 mod local_history;
+mod manual_usage;
 mod local_http_api;
 mod log_path;
 mod notifications;
@@ -564,7 +565,9 @@ async fn start_probe_batch(
     batch_id: Option<String>,
     plugin_ids: Option<Vec<String>>,
     authorize_cursor_desktop: Option<bool>,
+    manual_antigravity: Option<bool>,
 ) -> Result<ProbeBatchStarted, String> {
+    manual_usage::validate_batch(plugin_ids.as_deref(), manual_antigravity == Some(true))?;
     let authorize_cursor_desktop = authorize_cursor_desktop.unwrap_or(false);
     if authorize_cursor_desktop
         && !matches!(plugin_ids.as_deref(), Some([id]) if id == "cursor")
@@ -592,7 +595,7 @@ async fn start_probe_batch(
         )
     };
 
-    let selected_plugins = match plugin_ids {
+    let selected_plugins: Vec<_> = match plugin_ids {
         Some(ids) => {
             let mut by_id: HashMap<String, plugin_engine::manifest::LoadedPlugin> = plugins
                 .into_iter()
@@ -608,7 +611,9 @@ async fn start_probe_batch(
                 })
                 .collect()
         }
-        None => plugins,
+        None => plugins.into_iter()
+            .filter(|plugin| plugin.manifest.id != manual_usage::ANTIGRAVITY)
+            .collect(),
     };
 
     let response_plugin_ids: Vec<String> = selected_plugins
@@ -1524,6 +1529,7 @@ pub fn run() {
             reposition_panel,
             open_devtools,
             start_probe_batch,
+            manual_usage::get_antigravity_snapshot,
             list_plugins,
             get_provider_config,
             detect_local_provider_credentials,

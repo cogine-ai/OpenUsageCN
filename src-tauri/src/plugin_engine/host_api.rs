@@ -1192,6 +1192,9 @@ pub(crate) fn inject_host_api_with_deadline<'js>(
     }
     inject_sqlite(ctx, &host, deadline)?;
     inject_ls(ctx, &host, plugin_id)?;
+    if plugin_id == "antigravity-cli" {
+        super::antigravity::inject(ctx, &host, deadline)?;
+    }
     inject_ccusage(ctx, &host, plugin_id, deadline)?;
 
     probe_ctx.set("host", host)?;

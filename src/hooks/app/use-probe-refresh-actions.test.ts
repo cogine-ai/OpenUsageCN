@@ -22,6 +22,19 @@ describe("useProbeRefreshActions", () => {
     )
   })
 
+  it("requires an individual click for Antigravity even during refresh all", () => {
+    const startBatch = vi.fn().mockResolvedValue([])
+    const { result } = renderHook(() => useProbeRefreshActions({
+      pluginSettings: { order: ["codex", "antigravity-cli"], disabled: [] },
+      pluginStatesRef: { current: {} }, resetAutoUpdateSchedule: vi.fn(), setLoadingForPlugins: vi.fn(),
+      setAccountTransitionForPlugins: vi.fn(), setErrorForPlugins: vi.fn(), startBatch,
+    }))
+    act(() => result.current.handleRefreshAll())
+    expect(startBatch).toHaveBeenCalledWith(["codex"], { manual: true })
+    act(() => result.current.handleRetryPlugin("antigravity-cli"))
+    expect(startBatch).toHaveBeenLastCalledWith(["antigravity-cli"], { manual: true })
+  })
+
   it("retries one plugin via manual refresh", () => {
     const startBatch = vi.fn().mockResolvedValue([])
     const setLoadingForPlugins = vi.fn()

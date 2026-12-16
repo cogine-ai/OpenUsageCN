@@ -1,3 +1,4 @@
+import { allowsBatchRefresh } from "@/lib/manual-usage"
 import { useCallback } from "react"
 import { savePluginSettings, type PluginSettings } from "@/lib/settings"
 import {
@@ -65,14 +66,16 @@ export function useSettingsPluginActions({
 
     if (wasDisabled) {
       disabled.delete(id)
-      setLoadingForPlugins([id])
-      startBatch([id]).catch((error) => {
-        console.error("Failed to start probe for enabled plugin:", error)
-        const failedPluginIds = getProbeBatchStartFailedPluginIds(error, [id])
-        if (failedPluginIds.length > 0) {
-          setErrorForPlugins(failedPluginIds, "无法开始刷新")
-        }
-      })
+      if (allowsBatchRefresh(id)) {
+        setLoadingForPlugins([id])
+        startBatch([id]).catch((error) => {
+          console.error("Failed to start probe for enabled plugin:", error)
+          const failedPluginIds = getProbeBatchStartFailedPluginIds(error, [id])
+          if (failedPluginIds.length > 0) {
+            setErrorForPlugins(failedPluginIds, "无法开始刷新")
+          }
+        })
+      }
     } else {
       disabled.add(id)
     }

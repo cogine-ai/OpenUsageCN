@@ -57,6 +57,17 @@ describe("useProbeEvents", () => {
     expect(ids).toEqual(["a", "b"])
   })
 
+  it("authorizes only a single explicit Antigravity CLI invocation", async () => {
+    invokeMock.mockImplementation(async (_cmd: string, args: unknown) => args)
+    const {result} = renderHook(() => useProbeEvents({ onResult: vi.fn(), onBatchComplete: vi.fn() }))
+    await act(() => result.current.startBatch(["antigravity-cli"], {manual:true}))
+    expect(invokeMock).toHaveBeenCalledWith("start_probe_batch", expect.objectContaining({
+      pluginIds: ["antigravity-cli"], manualAntigravity: true,
+    }))
+    await act(() => result.current.startBatch(["codex"], {manual:true}))
+    expect(invokeMock.mock.lastCall?.[1]).not.toHaveProperty("manualAntigravity")
+  })
+
   it("requests Cursor Keychain interaction only for an explicit authorization batch", async () => {
     invokeMock.mockImplementation(async (_cmd: string, args: { batchId: string; pluginIds: string[] }) => args)
     const { result } = renderHook(() => useProbeEvents({ onResult: vi.fn(), onBatchComplete: vi.fn() }))

@@ -21,3 +21,8 @@ Other providers keep their current defaults and manual switches. Their credentia
 A connection-page check can verify a disabled provider without enabling it. Use its enable switch separately to include it in regular refreshes. The connection page's saved or environment-source status is not the one-time startup enablement decision and does not prove account access.
 
 If environment inspection fails, Settings keeps saved connections available and the connection page shows a warning. Saved credentials can still be edited, cleared, and checked. An unconfirmed automatic region must be selected explicitly. Confirmed missing environment values are cached for the running app; failed lookups remain retryable.
+
+## Antigravity
+
+On macOS, enable **Antigravity** manually and refresh its card. Enabling it does not run the
+CLI. Existing installations must opt in again, even if an older version used Antigravity.

@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 type RecoveryKind = "credentials" | "login" | "permission" | "network" | "rate_limit" | "invalid_response" | "unknown"
 
 export type PluginRecovery = {
@@ -75,6 +76,16 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
   const configure = (kind: RecoveryKind, title: string, advice: string, focusField?: string): PluginRecovery => ({
     ...recovery(kind, title, advice), action: "config", actionLabel: "更新连接", focusField,
   })
+  if (providerId === ANTIGRAVITY_CLI) {
+    if (/timed out/i.test(message)) return recovery("network", "读取 Antigravity 额度超时", "请稍后手动刷新。")
+    if (/response invalid/i.test(message)) {
+      return recovery("invalid_response", "无法识别 Antigravity 额度", "请检查官方 CLI 版本和 agy usage 的结果。")
+    }
+    const title = /not found/i.test(message) ? "未找到 Antigravity CLI"
+      : /upgrade required/i.test(message) ? "需要更新 Antigravity CLI" : "请检查 Antigravity 登录"
+    return { ...recovery("login", title, "请使用 v1.5.22 或更新的官方 CLI 登录订阅账号，并确认 agy usage 可用。"),
+      action: "local", actionLabel: "查看连接步骤" }
+  }
   if (providerId === "deepseek" && /DeepSeek Platform (?:token|session expired)/i.test(message)) {
     return configure("credentials", "需要更新 DeepSeek 平台会话", "请检查当前开放平台账号，并更新平台会话凭据。", "platformToken")
   }

@@ -68,6 +68,10 @@ pub fn run_from_env() -> i32 {
             eprintln!("openusage: unknown provider '{provider_id}'");
             return EXIT_INVALID_ARGUMENTS;
         }
+        Err(LimitsReadError::AntigravityDisabled) => {
+            eprintln!("openusage: {}", crate::manual_usage::DISABLED);
+            return EXIT_READ_FAILED;
+        }
         Err(LimitsReadError::NoDataDirectory) => {
             eprintln!("openusage: could not locate the OpenUsageCN data directory");
             return EXIT_READ_FAILED;

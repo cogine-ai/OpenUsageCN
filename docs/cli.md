@@ -31,8 +31,11 @@ Without `--force`, snapshots newer than five minutes are reused. Missing or stal
 
 Codex and Claude local-log history is also detail-only. Reading or refreshing quota from the CLI never starts a local-history scan. In Codex details, choose **用量历史 → 本机估算 → 加载本机估算**; Claude keeps its **Load Local History** action.
 
-`openusage antigravity` returns an unknown-provider error. Use `/usage` in the Antigravity CLI to
-view that account's quota.
+Antigravity is an exception. Enable it in Settings first. Use `openusage antigravity-cli`
+to read the last snapshot or `openusage antigravity-cli --force` to request a live reading
+from [the official CLI](providers/antigravity.md). Missing or expired snapshots never trigger an
+automatic call. Global `--force` and `guard` only read the cache for this provider. Do not schedule
+live readings. The retired `antigravity` identifier is still unavailable.
 
 Cursor's merged-account prepaid balance is shown in the app, while the CLI reports supported
 numeric limits for that account.
