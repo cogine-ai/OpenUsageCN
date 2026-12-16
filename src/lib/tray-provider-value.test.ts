@@ -7,6 +7,18 @@ function output(providerId: string, lines: PluginOutput["lines"]): PluginOutput 
 }
 
 describe("getTrayProviderText", () => {
+  it.each([
+    [0, "0%"],
+    [1, "100%"],
+    [0.454, "45%"],
+    [0.456, "46%"],
+    [-0.1, "0%"],
+    [1.1, "100%"],
+    [NaN, ""],
+  ] as const)("formats a quota fraction of %s as %s", (fraction, expected) => {
+    expect(getTrayProviderText("codex", fraction, null)).toBe(expected)
+  })
+
   it("keeps real quota percentages ahead of balance text", () => {
     expect(getTrayProviderText("openrouter", 0.42, output("openrouter", [
       { type: "text", label: "Balance", value: "$4.84" },

@@ -613,6 +613,7 @@ describe("App", () => {
     })
 
     await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith("92%"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("renders first provider tray icon on launch before probe data", async () => {
@@ -683,6 +684,8 @@ describe("App", () => {
     const firstCall = firstCallArgs![0]
     expect(firstCall.style).toBe("bars")
     expect(firstCall.bars.length).toBeGreaterThanOrEqual(2)
+    await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith(""))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("donut style path passed to renderTrayBarsIcon and clears tray title", async () => {
@@ -723,6 +726,7 @@ describe("App", () => {
 
     await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith(""))
     expect(state.traySetTitleMock).not.toHaveBeenCalledWith("--%")
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("renders percent text in tray icon when native title is unavailable", async () => {
@@ -733,7 +737,6 @@ describe("App", () => {
     state.trayGetByIdMock.mockResolvedValueOnce({
       setIcon: state.traySetIconMock.mockResolvedValue(undefined),
       setIconAsTemplate: state.traySetIconAsTemplateMock.mockResolvedValue(undefined),
-      setTooltip: state.traySetTooltipMock.mockResolvedValue(undefined),
     })
 
     render(<App />)
@@ -771,7 +774,7 @@ describe("App", () => {
 
     await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith("¥21.30"))
     expect(state.traySetTitleMock).not.toHaveBeenCalledWith("--%")
-    await waitFor(() => expect(state.traySetTooltipMock).toHaveBeenCalledWith("OpenUsageCN\nDeepSeek: ¥21.30"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("uses selected provider on detail view and keeps it on home/settings", async () => {
@@ -942,67 +945,8 @@ describe("App", () => {
       expect(latestCall).toBeDefined()
       expect(latestCall!.bars?.[0]?.fraction).toBe(0.6)
     })
-  })
-
-  it("sends the mixed-tagged weekly tooltip to the tray", async () => {
-    state.loadDisplayModeMock.mockResolvedValue("used")
-    state.invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "list_plugins") {
-        return [
-          {
-            id: "claude",
-            name: "Claude",
-            iconUrl: "icon-claude",
-            primaryCandidates: ["Session"],
-            weeklyCandidate: "Weekly",
-            lines: [
-              { type: "progress", label: "Session", scope: "overview" },
-              { type: "progress", label: "Weekly", scope: "overview" },
-            ],
-          },
-          {
-            id: "cursor",
-            name: "Cursor",
-            iconUrl: "icon-cursor",
-            primaryCandidates: ["Credits"],
-            lines: [{ type: "progress", label: "Credits", scope: "overview" }],
-          },
-        ]
-      }
-      return null
-    })
-    state.loadPluginSettingsMock.mockResolvedValueOnce({ order: ["claude", "cursor"], disabled: [] })
-
-    render(<App />)
-    await waitFor(() => expect(state.startBatchMock).toHaveBeenCalled())
-
-    state.probeHandlers?.onResult({
-      providerId: "claude",
-      displayName: "Claude",
-      iconUrl: "icon-claude",
-      lines: [
-        { type: "progress", label: "Session", used: 20, limit: 100, format: { kind: "percent" } },
-        { type: "progress", label: "Weekly", used: 42, limit: 100, format: { kind: "percent" } },
-      ],
-    })
-    state.probeHandlers?.onResult({
-      providerId: "cursor",
-      displayName: "Cursor",
-      iconUrl: "icon-cursor",
-      lines: [{ type: "progress", label: "Credits", used: 55, limit: 100, format: { kind: "percent" } }],
-    })
-
-    const settingsButtons = await screen.findAllByRole("button", { name: "设置" })
-    await userEvent.click(settingsButtons[0])
-    await userEvent.click(await screen.findByRole("radio", { name: "每周" }))
-
-    // Cursor has no weekly line -> falls back to its primary, so the list is mixed
-    // and every line gets a metric tag.
-    await waitFor(() =>
-      expect(state.traySetTooltipMock).toHaveBeenCalledWith(
-        "OpenUsageCN\nClaude: 42% · Weekly\nCursor: 55% · Credits"
-      )
-    )
+    await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith("60%"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("logs when saving display mode fails", async () => {
@@ -1405,6 +1349,8 @@ describe("App", () => {
     render(<App />)
     await screen.findByText("尚未启用服务商")
     expect(screen.getByText("已暂停")).toBeInTheDocument()
+    await waitFor(() => expect(state.traySetIconMock).toHaveBeenCalledWith("/resource/icons/tray-icon.png"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("handles plugin list load failure", async () => {

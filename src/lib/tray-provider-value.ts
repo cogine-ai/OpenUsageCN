@@ -1,5 +1,5 @@
 import type { PluginOutput } from "@/lib/plugin-types"
-import { formatTrayPercentText } from "@/lib/tray-tooltip"
+import { clamp01 } from "@/lib/utils"
 
 // These labels are the balance lines emitted by the bundled providers.
 const BALANCE_LABELS: Record<string, readonly string[]> = {
@@ -14,8 +14,9 @@ export function getTrayProviderText(
   fraction: number | undefined,
   data: PluginOutput | null,
 ): string {
-  const percent = formatTrayPercentText(fraction)
-  if (percent) return percent
+  if (fraction !== undefined && Number.isFinite(fraction)) {
+    return `${Math.round(clamp01(fraction) * 100)}%`
+  }
 
   const labels = BALANCE_LABELS[providerId]
   if (!labels || !data) return ""
