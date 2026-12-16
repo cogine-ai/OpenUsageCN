@@ -125,7 +125,8 @@ export function useProbeState({ onProbeResult, antigravityEnabled }: UseProbeSta
       }
       return next
     })
-  }, [updatePluginStates])
+    onProbeResult?.()
+  }, [onProbeResult, updatePluginStates])
 
   /** Record a failed check while preserving previously retrieved data and successful refresh times. */
   const setErrorForPlugins = useCallback((ids: string[], error: string) => {
@@ -145,7 +146,9 @@ export function useProbeState({ onProbeResult, antigravityEnabled }: UseProbeSta
       }
       return next
     })
-  }, [updatePluginStates])
+    // A batch that failed to start will not send a result to redraw the tray.
+    onProbeResult?.()
+  }, [onProbeResult, updatePluginStates])
 
   /** Distinguish real success from errors and cached Claude rate-limit data when recording freshness. */
   const handleProbeResult = useCallback(

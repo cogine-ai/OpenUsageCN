@@ -587,7 +587,7 @@ describe("App", () => {
     await waitFor(() => expect(state.traySetIconMock).toHaveBeenCalled())
   })
 
-  it("renders pinned quota without adding a tray title or hover tooltip", async () => {
+  it("clears pinned quota when a refresh cannot start, without adding a hover tooltip", async () => {
     const icon = { close: vi.fn() }
     state.renderTrayPinsIconMock.mockResolvedValue(icon)
     state.loadTrayPinsMock.mockResolvedValue([{ providerId: "a", label: "Session" }])
@@ -609,6 +609,17 @@ describe("App", () => {
     expect(state.traySetTitleMock).toHaveBeenLastCalledWith("")
     expect(state.traySetTooltipMock).not.toHaveBeenCalled()
     expect(icon.close).toHaveBeenCalled()
+
+    const reload = await triggerPluginContextAction("Alpha", "a", "reload")
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.startBatchMock.mockRejectedValueOnce(new Error("start rejected"))
+    await act(async () => { reload?.() })
+    await waitFor(() => expect(errors).toHaveBeenCalledWith("Failed to retry plugin:", expect.any(Error)))
+    await waitFor(() => expect(state.renderTrayPinsIconMock).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ providerId: "a", text: "–" })], 36,
+    ))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
+    errors.mockRestore()
   })
 
   it("falls back when a Codex response temporarily contains only the weekly metric", async () => {
