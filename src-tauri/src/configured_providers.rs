@@ -15,6 +15,7 @@ pub(crate) fn config_fields(
     id: &str,
 ) -> Result<Vec<crate::plugin_engine::manifest::PluginConfigField>, String> {
     let raw = match id {
+        "xai" => include_str!("../../plugins/xai/plugin.json"),
         "deepseek" => include_str!("../../plugins/deepseek/plugin.json"),
         "mimo" => include_str!("../../plugins/mimo/plugin.json"),
         "opencode-go" => include_str!("../../plugins/opencode-go/plugin.json"),
@@ -63,7 +64,7 @@ pub(crate) fn required_environment<'a>(
 pub(crate) fn supports(id: &str) -> bool {
     matches!(
         id,
-        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro" | "opencode-go" | "mimo" | "deepseek"
+        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro" | "opencode-go" | "mimo" | "deepseek" | "xai"
     )
 }
 
@@ -213,7 +214,10 @@ impl Probe {
             if source.fingerprint != self.fingerprint || source.environment != self.environment {
                 return Err("Kiro connection changed. Refresh usage.".into());
             }
-        } else if environment(&self.plugin, &self.values, self.deadline)? != self.environment {
+        } else if environment(&self.plugin, &self.values, self.deadline)? != self.environment
+            || (self.plugin.manifest.id == "opencode-go" && !self.values.contains_key("apiKey")
+                && crate::provider_config::configuration_fingerprint("opencode-go")? != self.fingerprint)
+        {
             return Err("连接来源已更改，请重新刷新。".into());
         }
         let fields = self
@@ -245,11 +249,11 @@ impl Probe {
 #[path = "configured_providers_tests.rs"]
 mod tests;
 
-/// Preserve same-source stale values, but never show a previous Kiro login after failure.
+/// Retain stale values only while their original connection can still be verified.
 pub(crate) fn invalidate_failed_output(output: &PluginOutput) -> bool {
-    output.provider_id == "kiro"
+    supports(&output.provider_id)
         && runtime::probe_error_message(output).is_some()
-        && crate::local_http_api::cache::snapshot_for_provider("kiro").is_none()
+        && crate::local_http_api::cache::snapshot_for_provider(&output.provider_id).is_none()
 }
 
 #[cfg(test)]

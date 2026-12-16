@@ -64,6 +64,24 @@ fn configuration_fingerprint(values: HashMap<String, serde_json::Value>) -> Resu
     Ok(digest)
 }
 
+/// The displayed balance and its history must have the same source, even after an external edit.
+fn with_deepseek_source<T>(
+    mut read: impl FnMut() -> Result<HashMap<String, serde_json::Value>, String>,
+    balance_is_current: impl Fn() -> bool,
+    work: impl FnOnce(&HashMap<String, serde_json::Value>) -> Result<T, String>,
+) -> Result<T, String> {
+    let changed = || "DeepSeek 连接已变化，请刷新余额后重新加载历史。".to_string();
+    let current = read()?;
+    if !balance_is_current() {
+        return Err(changed());
+    }
+    let result = work(&current);
+    if read()? != current || !balance_is_current() {
+        return Err(changed());
+    }
+    result
+}
+
 fn with_configuration_guard<T>(
     expected: &str,
     read_current: impl Fn() -> HashMap<String, serde_json::Value>,
@@ -206,6 +224,15 @@ pub(crate) async fn refresh_provider_reports(
         }
         if Instant::now() >= deadline {
             return Err("Server reports timed out. Try again.".to_string());
+        }
+        if plugin.manifest.id == "deepseek" {
+            return with_deepseek_source(
+                || crate::provider_config::resolved_values_from_disk("deepseek", &config_fields),
+                || crate::local_http_api::cache::snapshot_for_provider("deepseek").is_some(),
+                |values| runtime::run_reports_with_configuration(
+                    &plugin, &app_data_dir, &app_version, deadline, worker_cancelled, Some(values),
+                ),
+            );
         }
         let ollama_connection = if plugin.manifest.id == "ollama" {
             Some(if use_legacy {

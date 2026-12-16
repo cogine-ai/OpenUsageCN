@@ -12,6 +12,8 @@ If both values are already available when xAI first appears, the [one-time start
 
 The Settings values take precedence over `XAI_MANAGEMENT_API_KEY` and `XAI_TEAM_ID` environment variables. The Team ID is used only in the fixed xAI Management API URL.
 
+Changing the Team ID or key clears the previous balance and spend, even if the new connection fails.
+
 Keys entered in Settings are stored as plaintext in the local provider settings file, which another process running as the same user can read. On Windows, set environment variables before starting the app, then fully exit and restart it.
 
 ## Displayed Data

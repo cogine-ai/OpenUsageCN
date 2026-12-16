@@ -33,6 +33,9 @@ An absolute `XDG_DATA_HOME` changes the data root; relative values use the defau
 directory, or an absolute database path. An in-memory database (`:memory:`) cannot
 be used by this separate process and is reported as **Not Detected**.
 
+OpenUsageCN reads the latest committed login, including changes in SQLite’s write-ahead log.
+If the database is locked, retry after it becomes available. The app will not try an older copy.
+
 OpenCode’s own credentials are read-only. OpenCode remains responsible for refreshing OAuth
 tokens and changing the active login. Keys belonging to unrelated providers are
 never tried.
@@ -73,7 +76,8 @@ The provider remains `opencode-go`. Its machine-readable resource keys remain
   settings, or retry later.
 
 A failed request never publishes empty or invented quotas. OpenUsageCN keeps the
-last successful snapshot and shows the refresh error. Requests use the app's
+last successful snapshot only when the same connection can still be verified. Switching
+accounts or losing access to the login hides the prior quota. Requests use the app's
 normal HTTP client, including its proxy settings. The plugin does not write to OpenCode,
 change the OpenCode login, or publish raw provider error bodies.
 

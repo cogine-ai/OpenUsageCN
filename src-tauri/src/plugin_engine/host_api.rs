@@ -3254,6 +3254,12 @@ fn inject_keychain<'js>(
 
 #[path = "host_api/sqlite.rs"]
 mod sqlite;
+pub(crate) use sqlite::opencode_go_active_login;
+
+pub(crate) fn opencode_go_database_exists(path: &Path) -> Result<bool, &'static str> {
+    fs_metadata::exists_strict(path)
+}
+
 fn inject_sqlite<'js>(ctx: &Ctx<'js>, host: &Object<'js>, deadline: ProbeDeadline) -> rquickjs::Result<()> {
     sqlite::inject(ctx, host, deadline)
 }

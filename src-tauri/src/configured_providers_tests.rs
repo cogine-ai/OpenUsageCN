@@ -176,3 +176,21 @@ fn deepseek_platform_session_does_not_read_or_depend_on_an_api_key() {
     assert!(required_environment("deepseek", &fields, &platform).is_empty());
     assert_eq!(required_environment("deepseek", &fields, &HashMap::new()), ["DEEPSEEK_API_KEY"]);
 }
+
+#[test]
+#[serial_test::serial]
+fn xai_replacement_is_bound_to_both_team_and_management_key() {
+    let fixture = Configuration::new();
+    assert!(supports("xai"));
+    let fields = config_fields("xai").unwrap();
+    let stamp = |team: &str, token: &str| {
+        let values = json!({"teamId":team, "managementKey":token});
+        std::fs::write(&fixture.path, json!({"version":1,"providers":{"xai":values}}).to_string()).unwrap();
+        let resolved = crate::provider_config::resolved_values_from_disk("xai", &fields).unwrap();
+        assert!(required_environment("xai", &fields, &resolved).is_empty());
+        crate::provider_config::configuration_fingerprint("xai").unwrap()
+    };
+    let original = stamp("one", "synthetic-key-a");
+    assert_ne!(original, stamp("two", "synthetic-key-a"));
+    assert_ne!(original, stamp("one", "synthetic-key-b"));
+}

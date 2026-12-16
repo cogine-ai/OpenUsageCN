@@ -102,7 +102,7 @@ describe("opencode-go plugin", () => {
   it("shows account-wide API quotas and resets without requiring local history", async () => {
     const ctx = makeCtx();
     setAuth(ctx);
-    ctx.host.sqlite.query.mockImplementation(() => {
+    ctx.host.sqlite.queryReadOnly.mockImplementation(() => {
       throw new Error("local history must not be required");
     });
     ctx.host.http.request.mockReturnValue({
@@ -128,7 +128,7 @@ describe("opencode-go plugin", () => {
       headers: { Authorization: "Bearer go-key", Accept: "application/json" },
       timeoutMs: 15000,
     });
-    expect(ctx.host.sqlite.query).not.toHaveBeenCalled();
+    expect(ctx.host.sqlite.queryReadOnly).not.toHaveBeenCalled();
   });
 
   it("reports a rejected Go key without exposing the provider's raw response", async () => {
@@ -196,7 +196,7 @@ describe("opencode-go plugin", () => {
   it("reads the OpenCode 2 Go credential without accepting another provider's key", async () => {
     const ctx = makeCtx();
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query.mockImplementation((_path, sql) => {
+    ctx.host.sqlite.queryReadOnly.mockImplementation((_path, sql) => {
       if (sql.includes("sqlite_master")) return JSON.stringify([{ name: "credential" }]);
       return JSON.stringify([{ integration_id: "opencode-go", value: JSON.stringify({ type: "key", key: "go-v2-key" }) }]);
     });
@@ -207,14 +207,14 @@ describe("opencode-go plugin", () => {
     expect(result.lines.map(line => line.used)).toEqual([0, 0.25, 100]);
     expect(result.lines[0].resetsAt).toBe("2026-09-07T15:00:00.000Z");
     expect(ctx.host.http.request.mock.calls[0][0].headers.Authorization).toBe("Bearer go-v2-key");
-    expect(ctx.host.sqlite.query.mock.calls[1][1]).toContain("WHERE active = 1 AND integration_id IN ('opencode-go', 'opencode')");
+    expect(ctx.host.sqlite.queryReadOnly.mock.calls[1][1]).toContain("WHERE active = 1 AND integration_id IN ('opencode-go', 'opencode')");
     expect(ctx.host.sqlite.exec).not.toHaveBeenCalled();
   });
 
   it("does not infer an account from local history when credentials are absent", async () => {
     const ctx = makeCtx();
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query.mockReturnValue("[]");
+    ctx.host.sqlite.queryReadOnly.mockReturnValue("[]");
     const plugin = await loadPlugin();
 
     expect(() => plugin.probe(ctx)).toThrow("OpenCode Go not detected. Log in with OpenCode Go first.");
@@ -230,7 +230,7 @@ describe("opencode-go plugin", () => {
   ])("treats successful empty SQLite output as absent credentials (table exists: %s, output: %j)", async (tableExists, raw) => {
     const ctx = makeCtx();
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query.mockImplementation((_path, sql) => {
+    ctx.host.sqlite.queryReadOnly.mockImplementation((_path, sql) => {
       if (tableExists && sql.includes("sqlite_master")) return '[{"name":"credential"}]';
       // sqlite3 -json prints nothing, rather than [], when a SELECT returns no rows.
       return raw;
@@ -238,7 +238,7 @@ describe("opencode-go plugin", () => {
     const plugin = await loadPlugin();
 
     expect(() => plugin.probe(ctx)).toThrow("OpenCode Go not detected. Log in with OpenCode Go first.");
-    expect(ctx.host.sqlite.query).toHaveBeenCalledTimes(tableExists ? 2 : 1);
+    expect(ctx.host.sqlite.queryReadOnly).toHaveBeenCalledTimes(tableExists ? 2 : 1);
     expect(ctx.host.log.error.mock.calls).toEqual([["OpenCode Go credentials were not found."]]);
     expect(ctx.host.http.request).not.toHaveBeenCalled();
     expect(ctx.host.sqlite.exec).not.toHaveBeenCalled();
@@ -254,7 +254,7 @@ describe("opencode-go plugin", () => {
 
     expect(() => plugin.probe(ctx)).toThrow("OpenCode Go credentials could not be read. Check OpenCode's local files and try again.");
     expect(ctx.host.http.request).not.toHaveBeenCalled();
-    expect(ctx.host.sqlite.query).not.toHaveBeenCalled();
+    expect(ctx.host.sqlite.queryReadOnly).not.toHaveBeenCalled();
     expect(ctx.host.log.error).toHaveBeenCalledWith("OpenCode Go auth.json could not be read.");
     expect(JSON.stringify(ctx.host.log.warn.mock.calls)).not.toContain("sensitive-key-value");
     expect(JSON.stringify(ctx.host.log.error.mock.calls)).not.toContain("sensitive-key-value");
@@ -273,7 +273,7 @@ describe("opencode-go plugin", () => {
   it("reports unreadable credential storage when no auth file is available", async () => {
     const ctx = makeCtx();
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query.mockImplementation(() => { throw new Error("database locked"); });
+    ctx.host.sqlite.queryReadOnly.mockImplementation(() => { throw new Error("database locked"); });
     const plugin = await loadPlugin();
 
     expect(() => plugin.probe(ctx)).toThrow("OpenCode Go credentials could not be read. Check OpenCode's local files and try again.");
@@ -295,7 +295,7 @@ describe("opencode-go plugin", () => {
   it.each(["not-json", "{}", "null"])("rejects unreadable credential rows %s without making a request", async (raw) => {
     const ctx = makeCtx();
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query.mockReturnValue(raw);
+    ctx.host.sqlite.queryReadOnly.mockReturnValue(raw);
     const plugin = await loadPlugin();
 
     expect(() => plugin.probe(ctx)).toThrow("OpenCode Go credentials could not be read. Check OpenCode's local files and try again.");
@@ -321,7 +321,7 @@ describe("opencode-go plugin", () => {
   it("reports a corrupt Go credential record rather than treating it as logout", async () => {
     const ctx = makeCtx();
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query
+    ctx.host.sqlite.queryReadOnly
       .mockReturnValueOnce('[{"name":"credential"}]')
       .mockReturnValueOnce('[{"value":"not-json"}]');
     const plugin = await loadPlugin();
@@ -345,7 +345,7 @@ describe("opencode-go plugin", () => {
     const ctx = makeCtx();
     ctx.host.fs.writeText(AUTH_PATH, JSON.stringify({ openai: { type: "api", key: "sk-other-provider" } }));
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query
+    ctx.host.sqlite.queryReadOnly
       .mockReturnValueOnce('[{"name":"credential"}]')
       .mockReturnValueOnce('[]');
     const plugin = await loadPlugin();
@@ -358,7 +358,7 @@ describe("opencode-go plugin", () => {
     const ctx = makeCtx();
     setAuth(ctx, "  go-key  ");
     ctx.host.fs.writeText("~/.local/share/opencode/opencode.db", "fixture database");
-    ctx.host.sqlite.query.mockReturnValue("[]");
+    ctx.host.sqlite.queryReadOnly.mockReturnValue("[]");
     respond(ctx);
     ctx.host.fs.writeText.mockClear();
 
@@ -366,7 +366,7 @@ describe("opencode-go plugin", () => {
 
     expect(result.lines.map(line => line.used)).toEqual([0, 0.25, 100]);
     expect(ctx.host.http.request.mock.calls[0][0].headers.Authorization).toBe("Bearer go-key");
-    expect(ctx.host.sqlite.query).toHaveBeenCalledTimes(1);
+    expect(ctx.host.sqlite.queryReadOnly).toHaveBeenCalledTimes(1);
     expect(ctx.host.sqlite.exec).not.toHaveBeenCalled();
     expect(ctx.host.fs.writeText).not.toHaveBeenCalled();
   });

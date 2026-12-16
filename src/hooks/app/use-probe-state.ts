@@ -73,10 +73,11 @@ export function useProbeState({ onProbeResult, antigravityEnabled }: UseProbeSta
         if (!existing) return previous
         return { ...previous, [id]: { ...existing, data: null, loading: targeted?.preserveLoading ? existing.loading : false, lastUpdatedAt: null, lastManualRefreshAt: null } }
       })
+      onProbeResult?.()
     }
     window.addEventListener(PROVIDER_CONFIG_CHANGED, changed)
     return () => window.removeEventListener(PROVIDER_CONFIG_CHANGED, changed)
-  }, [updatePluginStates])
+  }, [onProbeResult, updatePluginStates])
 
   /** Drop the previous account's data when the backend commits a selection. */
   const clearAccountUsage = useCallback((id: string) => {

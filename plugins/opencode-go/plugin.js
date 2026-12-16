@@ -53,7 +53,8 @@
   function credentialRows(ctx, databasePath, sql) {
     let raw;
     try {
-      raw = ctx.host.sqlite.query(databasePath, sql);
+      // Immutable retries can miss an account change still in the write-ahead log.
+      raw = ctx.host.sqlite.queryReadOnly(databasePath, sql);
     } catch (_) {
       ctx.host.log.error("OpenCode Go credential database could not be read.");
       throw "OpenCode Go credentials could not be read. Check OpenCode's local files and try again.";

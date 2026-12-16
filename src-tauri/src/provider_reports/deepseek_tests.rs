@@ -50,3 +50,24 @@ fn deepseek_bundle_accepts_separate_platform_report_coverage_and_keeps_keys_priv
     assert!(!published.contains("private-key"));
     assert!(!published.contains("synthetic-deepseek-platform-token"));
 }
+
+#[test]
+fn deepseek_requires_the_same_balance_source_before_and_after_the_report() {
+    let values = HashMap::from([("platformToken".to_string(), serde_json::json!("synthetic-b"))]);
+    let previous = HashMap::from([("platformToken".to_string(), serde_json::json!("synthetic-a"))]);
+    let mut called = false;
+    assert!(with_deepseek_source(
+        || Ok(values.clone()),
+        || false,
+        |_| { called = true; Ok(()) },
+    ).is_err());
+    assert!(!called);
+    let mut reads = 0;
+    let result = with_deepseek_source(
+        || { reads += 1; Ok(if reads == 1 { values.clone() } else { previous.clone() }) },
+        || true,
+        |actual| { assert_eq!(*actual, values); Ok(()) },
+    );
+    assert!(result.is_err());
+    assert!(with_deepseek_source(|| Ok(values.clone()), || true, |_| Ok(())).is_ok());
+}

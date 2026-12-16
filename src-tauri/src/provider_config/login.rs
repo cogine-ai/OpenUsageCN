@@ -1,6 +1,13 @@
 use super::*;
 use std::io::Write;
 
+#[path = "opencode_go.rs"]
+mod opencode_go;
+
+#[cfg(test)]
+#[path = "opencode_go_tests.rs"]
+mod opencode_go_tests;
+
 pub(crate) fn configuration_fingerprint(plugin: &str) -> Result<String, String> {
     if plugin == "kiro" {
         return Ok(crate::kiro_sources::snapshot()?.fingerprint);
@@ -23,14 +30,27 @@ fn fingerprint_at(
     environment: &HashMap<String, Option<String>>,
 ) -> Result<String, String> {
     let (config, _) = read(path)?;
-    let values: std::collections::BTreeMap<_, _> = config
-        .providers
-        .get(plugin)
+    let provider = config.providers.get(plugin);
+    let values: std::collections::BTreeMap<_, _> = provider
         .into_iter()
         .flat_map(|values| values.iter())
         .collect();
-    let environment: std::collections::BTreeMap<_, _> = environment.iter().collect();
-    let bytes = serde_json::to_vec(&(values, environment)).map_err(|_| "无法确认连接设置。")?;
+    let sorted: std::collections::BTreeMap<_, _> = environment.iter().collect();
+    let manual_key = provider
+        .and_then(|p| p.get("apiKey"))
+        .and_then(Value::as_str)
+        .is_some_and(|key| !key.trim().is_empty());
+    let bytes = if plugin == "opencode-go" && !manual_key {
+        #[cfg(not(test))]
+        let home = dirs::home_dir();
+        #[cfg(test)]
+        let home = path.parent().map(Path::to_owned);
+        let identity = opencode_go::identity(environment, home.as_deref())?;
+        serde_json::to_vec(&(values, sorted, identity))
+    } else {
+        serde_json::to_vec(&(values, sorted))
+    }
+    .map_err(|_| "无法确认连接设置。")?;
     Ok(crate::safe_file::sha256_hex(&bytes))
 }
 
