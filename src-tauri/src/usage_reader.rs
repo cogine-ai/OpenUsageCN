@@ -27,7 +27,7 @@ pub(crate) enum LimitsReadError {
 }
 
 pub(crate) enum PendingUsageProbe {
-    Configured(crate::configured_providers::Probe),
+    Configured(Result<PluginOutput, String>),
     Unscoped {
         output: PluginOutput,
         started_at: time::OffsetDateTime,
@@ -150,9 +150,7 @@ pub(crate) fn read_limits_once(
     let mut refresh_failed = worker_failed;
     for (provider_id, pending) in results {
         let published = match pending {
-            PendingUsageProbe::Configured(probe) => probe.publish(|output, started_at| {
-                publish_cli_probe(&provider_id, output, started_at); Ok(output.clone())
-            }),
+            PendingUsageProbe::Configured(result) => result,
             PendingUsageProbe::Unscoped { output, started_at } => {
                 publish_cli_probe(&provider_id, &output, started_at);
                 Ok(output)
@@ -239,7 +237,16 @@ fn run_probes(
                 let probe_started_at = time::OffsetDateTime::now_utc();
                 let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     if crate::configured_providers::supports(&provider_id) {
-                        return PendingUsageProbe::Configured(crate::configured_providers::Probe::run(&plugin, &app_data_dir, &app_version));
+                        // The deadline covers this provider's source check and cache write.
+                        // Waiting for the rest of the batch here can expire a finished read.
+                        let probe = crate::configured_providers::Probe::run(
+                            &plugin, &app_data_dir, &app_version,
+                        );
+                        let result = probe.publish(|output, started_at| {
+                            publish_cli_probe(&provider_id, output, started_at);
+                            Ok(())
+                        });
+                        return PendingUsageProbe::Configured(result.map(|_| probe.output));
                     }
                     if provider_id == "ollama" {
                         return prepare_ollama_probe(&plugin, &app_data_dir, &app_version, probe_started_at);
@@ -411,6 +418,10 @@ fn is_packaged_resource_dir(path: &Path) -> bool {
             .and_then(|name| name.to_str())
             == Some("Contents")
 }
+
+#[cfg(test)]
+#[path = "usage_reader/batch_tests.rs"]
+mod batch_tests;
 
 #[cfg(test)]
 #[path = "usage_reader/ollama_publication_tests.rs"]
