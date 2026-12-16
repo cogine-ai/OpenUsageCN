@@ -1097,9 +1097,12 @@ async fn save_provider_config(
         return Err(format!("Plugin '{plugin_id}' has no configurable fields"));
     }
     if configured_providers::supports(&plugin_id) {
-        batches.invalidate_provider(&format!("config-{}", Uuid::new_v4()), &plugin_id);
-        return provider_config::save_plugin_values_with_hook(&plugin_id, &fields, values,
-            || local_http_api::cache::replace_account_projection(&plugin_id, None));
+        return configured_providers::apply_config_change(
+            &batches,
+            &plugin_id,
+            &fields,
+            configured_providers::ConfigChange::Save(values),
+        );
     }
     if plugin_id == "ollama" {
         ollama_accounts::with_legacy_configuration_change(|| {
@@ -1119,9 +1122,12 @@ fn delete_provider_config_field(
     let batches = Arc::clone(&state.lock().map_err(|_| "应用状态暂不可用。")?.latest_probe_batches);
     let fields = plugin_config_fields(state, &plugin_id)?;
     if configured_providers::supports(&plugin_id) {
-        batches.invalidate_provider(&format!("config-{}", Uuid::new_v4()), &plugin_id);
-        return provider_config::delete_plugin_field_with_hook(&plugin_id, &fields, &field_id,
-            || local_http_api::cache::replace_account_projection(&plugin_id, None));
+        return configured_providers::apply_config_change(
+            &batches,
+            &plugin_id,
+            &fields,
+            configured_providers::ConfigChange::Delete(&field_id),
+        );
     }
     if plugin_id == "ollama" {
         ollama_accounts::with_legacy_configuration_change(|| {

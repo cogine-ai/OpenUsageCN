@@ -105,6 +105,88 @@ impl Drop for Configuration {
 
 #[test]
 #[serial_test::serial]
+fn failed_save_preserves_the_in_flight_refresh_until_a_successful_retry() {
+    check_config_change(
+        || {
+            ConfigChange::Save(HashMap::from([(
+                "platformToken".into(),
+                json!("replacement"),
+            )]))
+        },
+        Some("replacement"),
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn failed_removal_preserves_the_in_flight_refresh_until_a_successful_retry() {
+    check_config_change(|| ConfigChange::Delete("platformToken"), None);
+}
+
+fn check_config_change(change: impl Fn() -> ConfigChange<'static>, expected_token: Option<&str>) {
+    use crate::local_http_api::cache;
+    use crate::probe_batches::LatestProbeBatches;
+
+    let id = "deepseek";
+    let configuration = Configuration::new();
+    let original = json!({"version": 1, "providers": {
+        "deepseek": {"source": "platform", "platformToken": "original"}
+    }});
+    std::fs::write(&configuration.path, original.to_string()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut plugin = plugins().into_iter().find(|p| p.manifest.id == id).unwrap();
+    let fields = config_fields(id).unwrap();
+    plugin.entry_script = r#"globalThis.__openusage_plugin = { probe(ctx) {
+        if (ctx.host.config.get("platformToken") !== "original") throw "Wrong connection";
+        return { plan: "Original", lines: [ctx.line.text({label:"Balance", value:"42"})] }
+    }}"#
+    .into();
+    let batches = LatestProbeBatches::default();
+    batches.begin_batch("pending", &[id.into()]);
+    let probe = Probe::run(&plugin, &dir.path().to_owned(), "test");
+    assert!(runtime::probe_error_message(&probe.output).is_none());
+
+    // A cache write failure aborts the settings change before replacing the credential.
+    let blocked = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    let path = blocked.path().to_owned();
+    cache::init_with_catalog(&path, &path, vec![id.into()], vec![], "test".into());
+    assert!(apply_config_change(&batches, id, &fields, change()).is_err());
+    let saved =
+        || serde_json::from_slice::<Value>(&std::fs::read(&configuration.path).unwrap()).unwrap();
+    assert_eq!(saved(), original);
+
+    blocked.close().unwrap();
+    let delivered = batches.commit_if_latest("pending", id, || {
+        probe.publish(|output, _| Ok(output.plan.clone()))
+    });
+    assert_eq!(delivered, Some(Ok(Some("Original".into()))));
+    cache::flush_cache().unwrap();
+    assert_eq!(
+        cache::load_cache(&path)[id].plan.as_deref(),
+        Some("Original")
+    );
+
+    batches.begin_batch("before-retry", &[id.into()]);
+    apply_config_change(&batches, id, &fields, change()).unwrap();
+    assert_eq!(
+        saved()["providers"][id]["platformToken"].as_str(),
+        expected_token
+    );
+    assert!(
+        batches
+            .commit_if_latest("before-retry", id, || ())
+            .is_none()
+    );
+    assert!(cache::snapshot_for_provider(id).is_none());
+    let disk: Value =
+        serde_json::from_slice(&std::fs::read(path.join("usage-api-cache.json")).unwrap()).unwrap();
+    assert!(disk["snapshots"].get(id).is_none());
+    batches.begin_batch("after-retry", &[id.into()]);
+    assert_eq!(batches.commit_if_latest("after-retry", id, || ()), Some(()));
+}
+
+#[test]
+#[serial_test::serial]
 fn final_publication_rejects_changed_credentials_expired_budget_and_preparation_failure() {
     let configuration = Configuration::new();
     configuration.write("dca:synthetic-account-a");

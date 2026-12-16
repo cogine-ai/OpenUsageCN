@@ -68,6 +68,35 @@ pub(crate) fn supports(id: &str) -> bool {
     )
 }
 
+pub(crate) enum ConfigChange<'a> {
+    Save(HashMap<String, Value>),
+    Delete(&'a str),
+}
+
+pub(crate) fn apply_config_change(
+    batches: &crate::probe_batches::LatestProbeBatches,
+    id: &str,
+    fields: &[crate::plugin_engine::manifest::PluginConfigField],
+    change: ConfigChange<'_>,
+) -> Result<(), String> {
+    let clear = || crate::local_http_api::cache::replace_account_projection(id, None);
+    // A failed change emits no settings event. Keep the current refresh able to finish.
+    let save = || match change {
+        ConfigChange::Save(values) => {
+            crate::provider_config::save_plugin_values_with_hook(id, fields, values, clear)
+        }
+        ConfigChange::Delete(field) => {
+            crate::provider_config::delete_plugin_field_with_hook(id, fields, field, clear)
+        }
+    };
+    batches.with_connection_commit(
+        id,
+        &format!("config-{}", uuid::Uuid::new_v4()),
+        save,
+        |_| {},
+    )
+}
+
 /// Check a replacement against Go before publishing credentials or invalidating the old account.
 pub(crate) fn save_go_key(
     plugin: &LoadedPlugin,
