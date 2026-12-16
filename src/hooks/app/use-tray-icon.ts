@@ -9,7 +9,6 @@ import { getTrayPrimaryBars, type TrayPrimaryBar } from "@/lib/tray-primary-prog
 import { getTrayProviderText } from "@/lib/tray-provider-value"
 import { useTrayPins, type TrayPinSettings } from "./use-tray-pins"
 import { renderTrayPinsIcon } from "@/lib/tray-pins-icon"
-import { formatTrayTooltip } from "@/lib/tray-tooltip"
 import type { PluginState } from "@/hooks/app/types"
 
 type TrayUpdateReason = "probe" | "settings" | "init"
@@ -159,16 +158,6 @@ export function useTrayIcon({
         return Promise.reject(new Error("Native tray titles are supported but unavailable"))
       }
 
-      const maybeSetTooltip = (tray as TrayIcon & { setTooltip?: (value: string) => Promise<void> }).setTooltip
-      const setTooltipFn =
-        typeof maybeSetTooltip === "function" ? (value: string) => maybeSetTooltip.call(tray, value) : null
-      const setTrayTooltip = (tooltip: string) => {
-        if (setTooltipFn) {
-          return setTooltipFn(tooltip)
-        }
-        return Promise.resolve()
-      }
-
       const restoreAppIcon = () => {
         lastUpdate.current = null
         const appIconPath = trayAppIconPathRef.current
@@ -177,7 +166,6 @@ export function useTrayIcon({
             tray.setIcon(appIconPath),
             tray.setIconAsTemplate(true),
             setTrayTitle(""),
-            setTrayTooltip("OpenUsageCN"),
           ])
             .catch((e) => {
               console.error("Failed to restore tray app icon:", e)
@@ -265,25 +253,8 @@ export function useTrayIcon({
         isSameTraySettingsPreview(prev, nextPreview) ? prev : nextPreview
       )
 
-      const tooltipBars = getTrayPrimaryBars({
-        pluginsMeta: pluginsMetaRef.current,
-        pluginSettings: currentSettings,
-        pluginStates: pluginStatesRef.current,
-        maxBars: 20, // Show more in tooltip
-        displayMode: displayModeRef.current,
-        preferWeekly,
-      })
-      let tooltip = formatTrayTooltip(tooltipBars, pluginsMetaRef.current, preferWeekly)
-      if (trayProviderId && providerText && providerBars[0]?.fraction === undefined) {
-        const providerName = pluginsMetaRef.current.find((plugin) => plugin.id === trayProviderId)?.name
-        if (providerName) tooltip += `\n${providerName}: ${providerText}`
-      }
       const readings = readingsRef.current
       const pinned = readings.length > 0
-      if (pinned) {
-        tooltip = ["OpenUsageCN", ...readings.map((r) => r.label + " · " + r.text)].join("\n")
-      }
-
       if (style !== "bars" && trayProviderId) lastTrayProviderIdRef.current = trayProviderId
 
       const title = !pinned && style === "provider" ? providerText : ""
@@ -294,7 +265,7 @@ export function useTrayIcon({
         percentText: style === "provider" && !nativeTrayTitle ? providerText : undefined,
         providerIconUrl: style === "bars" ? undefined : providerIconUrl,
       }
-      const signature = JSON.stringify([pinned ? readings : icon, sizePx, title, tooltip])
+      const signature = JSON.stringify([pinned ? readings : icon, sizePx, title])
       if (lastUpdate.current === signature) {
         finalizeUpdate()
         return
@@ -305,7 +276,6 @@ export function useTrayIcon({
           await tray.setIcon(img)
           await tray.setIconAsTemplate(true)
           await setTrayTitle(title)
-          await setTrayTooltip(tooltip)
           lastUpdate.current = signature
         } finally {
           await img.close?.()

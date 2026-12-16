@@ -1,8 +1,7 @@
 import type { PluginMeta, PluginOutput } from "./plugin-types"
 import type { DisplayMode, PluginSettings } from "./settings"
 import type { TrayPinReading } from "./tray-pins-icon"
-import { BALANCE_LABELS } from "./tray-provider-value"
-import { formatTrayPercentText } from "./tray-tooltip"
+import { BALANCE_LABELS, formatTrayPercentText } from "./tray-provider-value"
 
 export const MAX_TRAY_PINS = 4
 export type TrayPin = { providerId: string; label: string }

@@ -1,5 +1,5 @@
 import type { PluginOutput } from "@/lib/plugin-types"
-import { formatTrayPercentText } from "@/lib/tray-tooltip"
+import { clamp01 } from "@/lib/utils"
 
 // These labels are the balance lines emitted by the bundled providers.
 export const BALANCE_LABELS: Record<string, readonly string[]> = {
@@ -8,6 +8,11 @@ export const BALANCE_LABELS: Record<string, readonly string[]> = {
   moonshot: ["Available Balance"],
   openrouter: ["Balance"],
   xai: ["Prepaid Balance"],
+}
+
+export function formatTrayPercentText(fraction: number | undefined): string {
+  if (fraction === undefined || !Number.isFinite(fraction)) return ""
+  return `${Math.round(clamp01(fraction) * 100)}%`
 }
 
 export function getTrayProviderText(

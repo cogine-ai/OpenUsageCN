@@ -46,6 +46,8 @@ const state = vi.hoisted(() => ({
   autostartDisableMock: vi.fn(),
   autostartIsEnabledMock: vi.fn(),
   renderTrayBarsIconMock: vi.fn(),
+  renderTrayPinsIconMock: vi.fn(),
+  loadTrayPinsMock: vi.fn(),
   probeHandlers: null as null | {
     onResult: (output: any, context?: { manual: boolean }) => void
     onBatchComplete: () => void
@@ -225,6 +227,11 @@ vi.mock("@/lib/tray-bars-icon", async () => {
   }
 })
 
+vi.mock("@/lib/tray-pins-icon", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/tray-pins-icon")>(),
+  renderTrayPinsIcon: state.renderTrayPinsIconMock,
+}))
+
 vi.mock("@/hooks/use-probe-events", () => ({
   getProbeBatchStartFailedPluginIds: (_error: unknown, fallback: string[]) => fallback,
   useProbeEvents: (handlers: {
@@ -264,7 +271,7 @@ vi.mock("@/lib/settings", async () => {
     savePaceNotificationSettings: state.savePaceNotificationSettingsMock,
     loadMenubarIconStyle: state.loadMenubarIconStyleMock,
     saveMenubarIconStyle: state.saveMenubarIconStyleMock,
-    loadTrayPins: async () => [],
+    loadTrayPins: state.loadTrayPinsMock,
     loadMenubarMetric: state.loadMenubarMetricMock,
     saveMenubarMetric: state.saveMenubarMetricMock,
     migrateLegacyTraySettings: state.migrateLegacyTraySettingsMock,
@@ -374,6 +381,7 @@ describe("App", () => {
     state.autostartDisableMock.mockResolvedValue(undefined)
     state.autostartIsEnabledMock.mockResolvedValue(false)
     state.renderTrayBarsIconMock.mockResolvedValue({})
+    state.loadTrayPinsMock.mockResolvedValue([])
     Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
       configurable: true,
       get() {
@@ -579,6 +587,30 @@ describe("App", () => {
     await waitFor(() => expect(state.traySetIconMock).toHaveBeenCalled())
   })
 
+  it("renders pinned quota without adding a tray title or hover tooltip", async () => {
+    const icon = { close: vi.fn() }
+    state.renderTrayPinsIconMock.mockResolvedValue(icon)
+    state.loadTrayPinsMock.mockResolvedValue([{ providerId: "a", label: "Session" }])
+    state.invokeMock.mockImplementation(async (cmd: string) => cmd === "list_plugins" ? [{
+      id: "a", name: "Alpha", iconUrl: "icon-a", primaryCandidates: ["Session"],
+      lines: [{ type: "progress", label: "Session", scope: "overview" }],
+    }] : null)
+
+    render(<App />)
+    await waitFor(() => expect(state.startBatchMock).toHaveBeenCalled())
+    act(() => state.probeHandlers?.onResult({
+      providerId: "a", displayName: "Alpha", iconUrl: "icon-a",
+      lines: [{ type: "progress", label: "Session", used: 12, limit: 100, format: { kind: "percent" } }],
+    }))
+    await waitFor(() => expect(state.renderTrayPinsIconMock).toHaveBeenCalledWith(
+      [expect.objectContaining({ providerId: "a", text: "88%" })], 36,
+    ))
+    expect(state.traySetIconMock).toHaveBeenCalledWith(icon)
+    expect(state.traySetTitleMock).toHaveBeenLastCalledWith("")
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
+    expect(icon.close).toHaveBeenCalled()
+  })
+
   it("falls back when a Codex response temporarily contains only the weekly metric", async () => {
     state.invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === "list_plugins") {
@@ -614,6 +646,7 @@ describe("App", () => {
     })
 
     await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith("92%"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("renders first provider tray icon on launch before probe data", async () => {
@@ -684,6 +717,8 @@ describe("App", () => {
     const firstCall = firstCallArgs![0]
     expect(firstCall.style).toBe("bars")
     expect(firstCall.bars.length).toBeGreaterThanOrEqual(2)
+    await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith(""))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("donut style path passed to renderTrayBarsIcon and clears tray title", async () => {
@@ -724,6 +759,7 @@ describe("App", () => {
 
     await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith(""))
     expect(state.traySetTitleMock).not.toHaveBeenCalledWith("--%")
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("renders percent text in tray icon when native title is unavailable", async () => {
@@ -734,7 +770,6 @@ describe("App", () => {
     state.trayGetByIdMock.mockResolvedValueOnce({
       setIcon: state.traySetIconMock.mockResolvedValue(undefined),
       setIconAsTemplate: state.traySetIconAsTemplateMock.mockResolvedValue(undefined),
-      setTooltip: state.traySetTooltipMock.mockResolvedValue(undefined),
     })
 
     render(<App />)
@@ -772,7 +807,7 @@ describe("App", () => {
 
     await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith("¥21.30"))
     expect(state.traySetTitleMock).not.toHaveBeenCalledWith("--%")
-    await waitFor(() => expect(state.traySetTooltipMock).toHaveBeenCalledWith("OpenUsageCN\nDeepSeek: ¥21.30"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("uses selected provider on detail view and keeps it on home/settings", async () => {
@@ -943,67 +978,8 @@ describe("App", () => {
       expect(latestCall).toBeDefined()
       expect(latestCall!.bars?.[0]?.fraction).toBe(0.6)
     })
-  })
-
-  it("sends the mixed-tagged weekly tooltip to the tray", async () => {
-    state.loadDisplayModeMock.mockResolvedValue("used")
-    state.invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "list_plugins") {
-        return [
-          {
-            id: "claude",
-            name: "Claude",
-            iconUrl: "icon-claude",
-            primaryCandidates: ["Session"],
-            weeklyCandidate: "Weekly",
-            lines: [
-              { type: "progress", label: "Session", scope: "overview" },
-              { type: "progress", label: "Weekly", scope: "overview" },
-            ],
-          },
-          {
-            id: "cursor",
-            name: "Cursor",
-            iconUrl: "icon-cursor",
-            primaryCandidates: ["Credits"],
-            lines: [{ type: "progress", label: "Credits", scope: "overview" }],
-          },
-        ]
-      }
-      return null
-    })
-    state.loadPluginSettingsMock.mockResolvedValueOnce({ order: ["claude", "cursor"], disabled: [] })
-
-    render(<App />)
-    await waitFor(() => expect(state.startBatchMock).toHaveBeenCalled())
-
-    state.probeHandlers?.onResult({
-      providerId: "claude",
-      displayName: "Claude",
-      iconUrl: "icon-claude",
-      lines: [
-        { type: "progress", label: "Session", used: 20, limit: 100, format: { kind: "percent" } },
-        { type: "progress", label: "Weekly", used: 42, limit: 100, format: { kind: "percent" } },
-      ],
-    })
-    state.probeHandlers?.onResult({
-      providerId: "cursor",
-      displayName: "Cursor",
-      iconUrl: "icon-cursor",
-      lines: [{ type: "progress", label: "Credits", used: 55, limit: 100, format: { kind: "percent" } }],
-    })
-
-    const settingsButtons = await screen.findAllByRole("button", { name: "设置" })
-    await userEvent.click(settingsButtons[0])
-    await userEvent.click(await screen.findByRole("radio", { name: "每周" }))
-
-    // Cursor has no weekly line -> falls back to its primary, so the list is mixed
-    // and every line gets a metric tag.
-    await waitFor(() =>
-      expect(state.traySetTooltipMock).toHaveBeenCalledWith(
-        "OpenUsageCN\nClaude: 42% · Weekly\nCursor: 55% · Credits"
-      )
-    )
+    await waitFor(() => expect(state.traySetTitleMock).toHaveBeenCalledWith("60%"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("logs when saving display mode fails", async () => {
@@ -1406,6 +1382,8 @@ describe("App", () => {
     render(<App />)
     await screen.findByText("尚未启用服务商")
     expect(screen.getByText("已暂停")).toBeInTheDocument()
+    await waitFor(() => expect(state.traySetIconMock).toHaveBeenCalledWith("/resource/icons/tray-icon.png"))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
   })
 
   it("handles plugin list load failure", async () => {
