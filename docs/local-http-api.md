@@ -220,7 +220,7 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `gemini` | `pro`, `flash`, `flashLite` |
 | `grok` | `creditsUsed` |
 | `jetbrains-ai-assistant` | `quota` |
-| `kimi` | `session`, `weekly` |
+| `kimi` | `session`, `weekly`, `monthly` |
 | `kiro` | `credits`, `bonusCredits`, `overageCredits` |
 | `minimax` | `session`, `weekly` |
 | `moonshot` | None; balance is text in `/v1/usage` |
@@ -233,6 +233,9 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `synthetic` | `fiveHour`, `mana`, `subscription`, `freeToolCalls`, `search`, `planWeekly` |
 | `xai` | None; billing balance and spend are text in `/v1/usage` |
 | `zai` | `session`, `weekly`, `webSearches` |
+
+When Kimi reports an exhausted, active monthly pool, only the monthly limit is exported.
+Copilot omits the Premium reading if the usage counters contradict each other.
 
 ## Filtering and Caching Behavior
 

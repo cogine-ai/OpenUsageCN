@@ -2,6 +2,7 @@
   const KEYCHAIN_SERVICE = "OpenUsageCN-copilot";
   const GH_KEYCHAIN_SERVICE = "gh:github.com";
   const USAGE_URL = "https://api.github.com/copilot_internal/user";
+  const RATE_LIMIT_MESSAGE = "GitHub is limiting requests. Try again later.";
 
   function readJson(ctx, path) {
     try {
@@ -98,26 +99,81 @@
     );
   }
 
-  function fetchUsage(ctx, token) {
-    return ctx.util.request({
-      method: "GET",
-      url: USAGE_URL,
-      headers: {
-        Authorization: "token " + token,
-        Accept: "application/json",
-        "Editor-Version": "vscode/1.96.2",
-        "Editor-Plugin-Version": "copilot-chat/0.26.7",
-        "User-Agent": "GitHubCopilotChat/0.26.7",
-        "X-Github-Api-Version": "2025-04-01",
-      },
-      timeoutMs: 10000,
-    });
+  function validRetryTime(time, now) {
+    return Number.isFinite(time) && time > now && time <= now + 7 * 24 * 60 * 60 * 1000;
   }
 
-  function makeProgressLine(ctx, label, snapshot, resetDate) {
-    if (!snapshot || typeof snapshot.percent_remaining !== "number")
-      return null;
-    const usedPercent = Math.min(100, Math.max(0, 100 - snapshot.percent_remaining));
+  function checkRateLimit(ctx, resp, token, path) {
+    if (resp.status !== 429 && resp.status !== 403) return;
+    const headers = resp.headers || {};
+    const remaining = headers["x-ratelimit-remaining"] ?? headers["X-RateLimit-Remaining"];
+    const retryAfter = headers["retry-after"] ?? headers["Retry-After"];
+    // GitHub can report either primary or secondary rate limits as 403.
+    if (resp.status === 403 && remaining !== "0" && retryAfter == null) return;
+    const now = Date.now();
+    const reset = headers["x-ratelimit-reset"] ?? headers["X-RateLimit-Reset"];
+    const resetAt = remaining === "0" && /^\d+$/.test(reset) ? Number(reset) * 1000 : 0;
+    const retryAt = /^\d+$/.test(retryAfter) ? now + Number(retryAfter) * 1000
+      : / GMT$/.test(retryAfter) ? Date.parse(retryAfter) : 0;
+    const until = Math.max(validRetryTime(resetAt, now) ? resetAt : 0, validRetryTime(retryAt, now) ? retryAt : 0);
+    if (until) writeJson(ctx, path, { until, fingerprint: ctx.host.crypto.sha256Hex(token) });
+    ctx.host.log.warn("GitHub rate limited the Copilot request (HTTP " + resp.status + ")");
+    throw RATE_LIMIT_MESSAGE;
+  }
+
+  function fetchUsage(ctx, token) {
+    const path = ctx.app.pluginDataDir + "/rate-limit.json";
+    const wait = readJson(ctx, path);
+    if (wait && validRetryTime(wait.until, Date.now()) && wait.fingerprint === ctx.host.crypto.sha256Hex(token)) {
+      ctx.host.log.info("Copilot refresh deferred until the GitHub rate limit expires");
+      throw RATE_LIMIT_MESSAGE;
+    }
+    let resp;
+    try {
+      resp = ctx.util.request({
+        method: "GET",
+        url: USAGE_URL,
+        headers: {
+          Authorization: "token " + token,
+          Accept: "application/json",
+          "Editor-Version": "vscode/1.96.2",
+          "Editor-Plugin-Version": "copilot-chat/0.26.7",
+          "User-Agent": "GitHubCopilotChat/0.26.7",
+          "X-Github-Api-Version": "2025-04-01",
+        },
+        timeoutMs: 10000,
+      });
+    } catch (e) {
+      ctx.host.log.error("Copilot usage request failed");
+      throw "Usage request failed. Check your connection.";
+    }
+    checkRateLimit(ctx, resp, token, path);
+    return resp;
+  }
+
+  function makeProgressLine(ctx, label, snapshot, resetDate, tokenBasedBilling) {
+    if (!snapshot) return null;
+    const { entitlement, remaining } = snapshot;
+    let percent = snapshot.percent_remaining;
+    if (percent == null && !snapshot.unlimited &&
+        Number.isFinite(entitlement) && entitlement > 0 &&
+        Number.isFinite(remaining) && remaining >= 0 && remaining <= entitlement) {
+      percent = (remaining / entitlement) * 100;
+    }
+    if (!Number.isFinite(percent)) return null;
+    // Token billing can leave the old Premium meter at 100% despite overage.
+    if (tokenBasedBilling === true && percent === 100 &&
+        Number.isFinite(entitlement) && entitlement > 0 && remaining === entitlement &&
+        snapshot.credits_used === 0 && Number.isFinite(snapshot.overage_count) && snapshot.overage_count > 0) {
+      ctx.host.log.warn("Copilot Premium quota conflicts with reported overage");
+      return ctx.line.badge({
+        label,
+        text: "暂不可用",
+        subtitle: "GitHub 返回的超额记录与剩余额度不一致。",
+        color: "#f59e0b",
+      });
+    }
+    const usedPercent = Math.min(100, Math.max(0, 100 - percent));
     return ctx.line.progress({
       label: label,
       used: usedPercent,
@@ -152,13 +208,7 @@
     let token = cred.token;
     let source = cred.source;
 
-    let resp;
-    try {
-      resp = fetchUsage(ctx, token);
-    } catch (e) {
-      ctx.host.log.error("usage request exception: " + String(e));
-      throw "Usage request failed. Check your connection.";
-    }
+    let resp = fetchUsage(ctx, token);
 
     if (resp.status === 401 || resp.status === 403) {
       // If cached token is stale, clear it and try fallback sources
@@ -167,12 +217,7 @@
         clearCachedToken(ctx);
         const fallback = loadTokenFromGhCli(ctx);
         if (fallback) {
-          try {
-            resp = fetchUsage(ctx, fallback.token);
-          } catch (e) {
-            ctx.host.log.error("fallback usage request exception: " + String(e));
-            throw "Usage request failed. Check your connection.";
-          }
+          resp = fetchUsage(ctx, fallback.token);
           if (resp.status >= 200 && resp.status < 300) {
             // Fallback worked, persist the new token
             saveToken(ctx, fallback.token);
@@ -222,6 +267,7 @@
         "Premium",
         snapshots.premium_interactions,
         data.quota_reset_date,
+        data.token_based_billing,
       );
       if (premiumLine) lines.push(premiumLine);
 

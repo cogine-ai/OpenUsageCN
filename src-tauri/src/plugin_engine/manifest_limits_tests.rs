@@ -147,7 +147,7 @@ fn bundled_provider_limit_resource_keys_are_stable() {
         ("gemini", &["flash", "flashLite", "pro"][..]),
         ("grok", &["creditsUsed"][..]),
         ("jetbrains-ai-assistant", &["quota"][..]),
-        ("kimi", &["session", "weekly"][..]),
+        ("kimi", &["monthly", "session", "weekly"][..]),
         ("kiro", &["bonusCredits", "credits", "overageCredits"][..]),
         ("minimax", &["session", "weekly"][..]),
         ("moonshot", &[][..]),

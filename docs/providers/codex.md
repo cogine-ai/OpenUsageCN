@@ -71,8 +71,9 @@ OpenUsageCN floors the remaining credit balance to a whole number and displays i
 equivalent at `$0.04` per credit. For example, `820.6969075` renders as
 `$32.80 · 820 点数`. The credit balance is unbounded; the API does not provide a maximum.
 
-The plan identifiers `prolite`, `pro_lite`, and `pro-lite` are displayed as `Pro 5x`. Matching
-ignores surrounding whitespace and letter case.
+A plan reported as `pro` displays as **Pro**, and `prolite`, `pro_lite` and `pro-lite` display as
+**Pro Lite**. Explicit labels such as **Pro 100** and **Pro 10x** are kept. The app does not
+guess a quota multiplier from the plan name.
 
 The Codex quota card uses short Chinese labels: `5小时`, `每周`, `代码审查`, `手动重置`, and `点数`.
 `5小时` is shown only when an 18000-second window is

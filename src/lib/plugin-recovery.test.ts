@@ -97,6 +97,12 @@ describe("getPluginRecovery", () => {
 
 
 describe("Provider Capability Recovery", () => {
+  it("distinguishes a rejected Copilot login from GitHub throttling", () => {
+    const login = getPluginRecovery("Token invalid. Run `gh auth login` to re-authenticate.", "copilot")
+    expect(login.action).toBe("local")
+    expect(login.advice).toContain("gh auth login")
+    expect(getPluginRecovery("GitHub is limiting requests. Retry in 2 minutes.", "copilot").kind).toBe("rate_limit")
+  })
   const accountSupport = { localDiscovery: true, browserBinding: true, modelHistory: true }
   it.each([
     "Not logged in. Run `claude` to authenticate.",

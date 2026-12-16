@@ -89,16 +89,23 @@ X-Github-Api-Version: 2025-04-01
 | Chat         | Both | Chat messages remaining                  |
 | Completions  | Free | Code completions remaining               |
 
+When GitHub omits a paid quota's percentage, OpenUsageCN calculates it from the remaining and total counts. A remaining count of 75 out of 100 means 25% used. Unlimited or invalid counts do not produce a percentage.
+
+On token-billed plans, GitHub can report overage alongside zero credits used and a full allowance. Premium then shows **暂不可用** and is omitted from `/v1/limits`. A valid Chat reading stays visible.
+
 All progress lines include:
 - `resetsAt` — ISO timestamp of next quota reset
 - `periodDurationMs` — 30-day period (2592000000ms)
 
 ## Errors
 
+GitHub can [limit requests](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) with HTTP 429, or HTTP 403 with `Retry-After` or zero remaining requests. OpenUsageCN keeps your login. When GitHub provides a valid wait time, even a manual refresh waits until that time before contacting GitHub again. A different login can refresh independently.
+
 | Condition       | Message                                           |
 |-----------------|---------------------------------------------------|
 | No token found  | "Not logged in. Run `gh auth login` first."       |
-| 401/403         | "Token invalid. Run `gh auth login` to re-auth."  |
+| Rate limit      | "GitHub is limiting requests. Try again later." |
+| Other 401/403   | "Token invalid. Run `gh auth login` to re-authenticate." |
 | HTTP error      | "Usage request failed (HTTP {status})..."         |
 | Network error   | "Usage request failed. Check your connection."    |
 | Invalid JSON    | "Usage response invalid. Try again later."        |

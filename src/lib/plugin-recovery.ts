@@ -45,6 +45,7 @@ function loginAdvice(providerId?: string): string {
   switch (providerId) {
     case "claude": return "请打开 Claude Code 完成登录，然后重试。"
     case "codex": return "请运行 `codex login` 完成登录，然后重试。"
+    case "copilot": return "请在终端运行 `gh auth login` 完成登录，然后重试。"
     case "kimi": return "请运行 `kimi login` 完成登录，然后重试。"
     case "factory": return "请运行 `droid` 完成登录，然后重试。"
     case "opencode-go": return "请在 OpenCode 中重新连接 Go 账号，然后重试。"
@@ -113,6 +114,9 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
         ? "请在服务商设置中补充 API Key，然后重试。"
         : loginAdvice(providerId)
     return recovery("credentials", "缺少连接凭据", advice)
+  }
+  if (providerId === "copilot" && message.startsWith("Token invalid.")) {
+    return recovery("login", "登录凭据失效", loginAdvice(providerId))
   }
   if (/not logged in|OpenCode Go not detected\. Log in with OpenCode Go first/i.test(message)) {
     return recovery("login", "尚未登录", loginAdvice(providerId))

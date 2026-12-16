@@ -47,7 +47,7 @@ Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.
 - [**BigModel CN**](docs/providers/bigmodel-cn.md)：token/credit 计划的 session、weekly、web searches、设置页 API Key
 - [**Claude**](docs/providers/claude.md)：session、weekly、按模型区分的周额度、原币种 extra usage、按需加载本地 token 用量（ccusage）、可验证的 Team 席位、本机账号的浏览器连接补充
 - [**Codex**](docs/providers/codex.md)：5 小时、每周、代码审查、点数、手动重置、独立的 ChatGPT 服务端日报与本地日志历史
-- [**Copilot**](docs/providers/copilot.md)：premium、chat、completions
+- [**Copilot**](docs/providers/copilot.md)：Premium、Chat、Completions，限流时保留登录
 - [**Cursor**](docs/providers/cursor.md)：Desktop/CLI 合并账号预付余额、总用量、Cursor 3.27+ 加密登录读取、macOS 桌面授权、Chrome/Arc 独立刷新、Desktop/CLI/Chrome/Arc 多账号与完整身份隔离、月度或共享周额度、当前用户月度额外消费、Grok Bot、按模型用量、已知按量扣费、事件数和 CSV 导出
 - [**DeepSeek**](docs/providers/deepseek.md)：按人民币或美元显示 API 余额、赠额和充值额
 - [**Doubao**](docs/providers/doubao.md)：火山引擎 Ark Coding Plan 与 Agent Plan 配额
@@ -56,7 +56,7 @@ Windows MVP 启用和展示 **Codex、BigModel CN、OpenAI API、OpenRouter、Z.
 - [**Grok**](docs/providers/grok.md)：credits used、plan、pay-as-you-go cap
 - [**JetBrains AI Assistant**](docs/providers/jetbrains-ai-assistant.md)：quota、remaining
 - [**Kiro**](docs/providers/kiro.md)：桌面端或只读 CLI 登录、主 credits、独立 overage 与 bonus credits，奖励到期单列
-- [**Kimi Code**](docs/providers/kimi.md)：session、weekly
+- [**Kimi Code**](docs/providers/kimi.md)：5 小时、每周和月度总额度，提示月度限制
 - [**MiniMax**](docs/providers/minimax.md)：API Key session、China Web 的 session/weekly、Boost 与 Unlimited
 - [**Moonshot / Kimi Open Platform**](docs/providers/moonshot.md)：中国站与国际站 API 余额、现金和代金券
 - [**Ollama Cloud**](docs/providers/ollama.md)：首页统一按连接分别展示多账号、多 API Key 及已配置原有连接的额度与余额，不计算合计；同一账号的多个 Key 可能共享额度；主账号用于菜单栏和本地 API，支持按连接加载 7/30 天模型统计，保留原有 Cookie 和环境变量配置

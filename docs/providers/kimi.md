@@ -4,6 +4,16 @@
 
 ## Overview
 
+Kimi can report a five-hour session, a weekly allowance and a shared monthly total.
+When the monthly total is exhausted, shorter windows may still show little or no
+use. OpenUsageCN shows the monthly limit in the menu bar and keeps those shorter
+readings as text in the details. Only `monthly` is then published in
+`/v1/limits`, so the CLI guard returns `unknown` for `session` and `weekly`.
+
+If the monthly total is missing or expired, the available Code windows stay
+visible with a reminder to check the Kimi membership page. An unknown total
+does not confirm how much you can still use.
+
 - **Protocol:** REST (plain JSON)
 - **Base URL:** `https://api.kimi.com/coding/v1`
 - **Auth provider:** `https://auth.kimi.com` (OAuth 2.0)
@@ -14,7 +24,7 @@
 
 ### GET /usages
 
-Returns overall usage and at least one windowed quota.
+The response can include ratios, request counts, or both. Each window is optional.
 
 #### Headers
 
@@ -23,7 +33,28 @@ Returns overall usage and at least one windowed quota.
 | Authorization | yes | `Bearer <access_token>` |
 | Accept | yes | `application/json` |
 
-#### Example Response
+#### Ratio Example
+
+```json
+{
+  "usages": {
+    "limit_5h": { "used_ratio": 0.625 },
+    "limit_7d": { "used_ratio": 0.125, "reset_time": "2026-09-20T00:00:00Z" },
+    "limit_month_total": { "used_ratio": 0.0056, "reset_time": "2026-10-01T00:00:00Z" }
+  }
+}
+```
+
+These values mean 62.5%, 12.5% and 0.56% used. The monthly reset comes from
+Kimi. The app leaves its duration unknown. `limit_month_code` is part of the
+monthly total and adds no separate allowance.
+
+When counts and ratios cover the same duration and their reset times are
+within two seconds, the larger usage wins. Otherwise the reported ratio takes
+priority for that window. The mapping follows the
+[CodexBar Kimi examples](https://github.com/steipete/CodexBar/blob/v0.87.0/Tests/CodexBarTests/KimiRatioPoolTests.swift).
+
+#### Count Example
 
 ```jsonc
 {

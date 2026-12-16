@@ -9,6 +9,9 @@ pub(super) fn response_body(plugin: &str, path: &str, body: &str) -> Option<Stri
         return Some("[REDACTED PROVIDER AUTH RESPONSE]".into());
     }
     let private_usage = match plugin {
+        "copilot" => endpoint == "https://api.github.com/copilot_internal/user",
+        "kimi" => endpoint == "https://api.kimi.com/coding/v1/usages",
+        "codex" => endpoint == "https://chatgpt.com/backend-api/wham/usage",
         "cursor" => endpoint.ends_with("/api/usage-summary")
             || endpoint.ends_with("/api/dashboard/v2/usage-status")
             || endpoint == "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance",
@@ -92,6 +95,9 @@ mod tests {
     #[test]
     fn improved_provider_responses_hide_new_identity_and_coupon_fields_even_when_malformed() {
         for (provider, url) in [
+            ("copilot", "https://api.github.com/copilot_internal/user"),
+            ("kimi", "https://api.kimi.com/coding/v1/usages"),
+            ("codex", "https://chatgpt.com/backend-api/wham/usage"),
             ("cursor", "https://cursor.com/api/usage-summary"),
             ("cursor", "https://cursor.com/api/dashboard/v2/usage-status?scope=user"),
             ("cursor", "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance"),
