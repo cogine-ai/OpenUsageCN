@@ -188,6 +188,7 @@ mod tests {
         batches
             .with_connection_commit("muse", "config-change", || Ok(()), |_| {})
             .unwrap();
+        assert_eq!(batches.commit_if_latest("login-b", "muse", || ()), None);
         batches
             .with_connection_commit(
                 "muse",
