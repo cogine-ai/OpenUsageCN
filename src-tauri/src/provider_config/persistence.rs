@@ -94,6 +94,13 @@ fn change_at(
     change: ConfigChange<'_>,
     expected: Option<&str>,
 ) -> Result<(), String> {
+    // Take Ollama's account lock first. Only invalidate usage after checking the displayed version.
+    let legacy = if id == "ollama" {
+        expected.ok_or(CONFIG_CHANGED)?;
+        Some(crate::ollama_accounts::LegacyConfigurationChange::lock()?)
+    } else {
+        None
+    };
     let _writer = save_lock()
         .lock()
         .expect("provider config save lock poisoned");
@@ -133,14 +140,18 @@ fn change_at(
     let text = serde_json::to_string_pretty(&config)
         .map_err(|err| format!("Failed to encode provider config: {err}"))?;
     if expected.is_some() {
-        let saved = match original {
+        let write = || match original {
             Some(bytes) => crate::safe_file::write_text_if_unchanged(
                 path,
                 &text,
                 &crate::safe_file::sha256_hex(&bytes),
             )
-            .map_err(|err| format!("Failed to replace provider config: {err}"))?,
-            None => login::create_if_missing(path, text.as_bytes(), None)?,
+            .map_err(|err| format!("Failed to replace provider config: {err}")),
+            None => login::create_if_missing(path, text.as_bytes(), None),
+        };
+        let saved = match &legacy {
+            Some(legacy) => legacy.commit(write)?,
+            None => write()?,
         };
         if !saved {
             return Err(CONFIG_CHANGED.into());
@@ -152,7 +163,7 @@ fn change_at(
     set_private_permissions(path);
     *store().lock().expect("provider config store poisoned") = config;
     LOAD_DEGRADED.store(false, Ordering::Release);
-    if expected.is_some() {
+    if expected.is_some() && legacy.is_none() {
         crate::configured_providers::clear_snapshot(id);
     }
     Ok(())

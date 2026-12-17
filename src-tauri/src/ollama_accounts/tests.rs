@@ -2,6 +2,12 @@ use super::*;
 use crate::plugin_engine::manifest::{LoadedPlugin, PluginManifest};
 use model::{AccountError, DisplayIdentity, Record, StoredAccounts};
 
+fn with_legacy_configuration_change(
+    work: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    LegacyConfigurationChange::lock()?.commit(work)
+}
+
 struct Fixture {
     _dir: tempfile::TempDir,
     path: PathBuf,

@@ -35,6 +35,7 @@ describe("Ollama original connection validation", () => {
           })
         if (command === "get_provider_config")
           return Promise.resolve({
+            revision: "original-key-version",
             values: { apiKey: { type: "secret", configured: true, hint: "••••8F2A" } },
           })
         if (command === "save_provider_config") return Promise.resolve()
@@ -64,6 +65,7 @@ describe("Ollama original connection validation", () => {
       expect(screen.queryByText("连接成功")).not.toBeInTheDocument()
       expect(tauri.invoke).toHaveBeenCalledWith("save_provider_config", {
         pluginId: "ollama",
+        expectedRevision: "original-key-version",
         values: { apiKey: "synthetic-legacy-key" },
       })
       expect(onCheck).not.toHaveBeenCalled()

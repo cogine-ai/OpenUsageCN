@@ -284,7 +284,8 @@ pub fn view_for_plugin(
     plugin_id: &str,
     fields: &[PluginConfigField],
 ) -> Result<ProviderConfigView, String> {
-    let (stored, revision) = if crate::configured_providers::supports(plugin_id) {
+    let versioned = plugin_id == "ollama" || crate::configured_providers::supports(plugin_id);
+    let (stored, revision) = if versioned {
         // Bind edits to the exact record behind the displayed hint, even across processes.
         let (mut config, _) = login::read(&config_path()?)?;
         let stored = config.providers.remove(plugin_id).unwrap_or_default();

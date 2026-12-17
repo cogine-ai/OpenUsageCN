@@ -1108,9 +1108,12 @@ async fn save_provider_config(
         );
     }
     if plugin_id == "ollama" {
-        ollama_accounts::with_legacy_configuration_change(|| {
-            provider_config::save_plugin_values(&plugin_id, &fields, values)
-        })
+        provider_config::apply_config_change(
+            &plugin_id,
+            &fields,
+            provider_config::ConfigChange::Save(values),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+        )
     } else {
         provider_config::save_plugin_values(&plugin_id, &fields, values)
     }
@@ -1135,9 +1138,12 @@ fn delete_provider_config_field(
         );
     }
     if plugin_id == "ollama" {
-        ollama_accounts::with_legacy_configuration_change(|| {
-            provider_config::delete_plugin_field(&plugin_id, &fields, &field_id)
-        })
+        provider_config::apply_config_change(
+            &plugin_id,
+            &fields,
+            provider_config::ConfigChange::Delete(&field_id),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+        )
     } else {
         provider_config::delete_plugin_field(&plugin_id, &fields, &field_id)
     }

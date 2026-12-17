@@ -105,6 +105,45 @@ impl Drop for Configuration {
 
 #[test]
 #[serial_test::serial]
+fn ollama_original_settings_reject_old_edits_before_clearing_usage() {
+    use crate::provider_config::{CONFIG_CHANGED, view_for_plugin};
+
+    let config = Configuration::new();
+    let manifest: manifest::PluginManifest =
+        serde_json::from_str(include_str!("../../plugins/ollama/plugin.json")).unwrap();
+    let fields = manifest.config.unwrap().fields;
+    let view = || view_for_plugin("ollama", &fields).unwrap();
+    let write = |key: &str| {
+        let file = json!({"providers": {"ollama": {"source":"apiKey", "apiKey":key}}});
+        std::fs::write(&config.path, file.to_string()).unwrap();
+    };
+    write("first-1111");
+    let old = view().revision.unwrap();
+    write("second-1111");
+    let current = view();
+    assert_ne!(current.revision.as_ref(), Some(&old));
+    let masked = serde_json::to_string(&current).unwrap();
+    assert!(masked.contains("...1111"));
+    assert!(!masked.contains("second-1111"));
+    let accounts = config.path.with_file_name("ollama-accounts.json");
+    let before = std::fs::read(&config.path).unwrap();
+    let original_accounts = std::fs::read(&accounts).ok();
+    for change in [
+        ConfigChange::Save(HashMap::from([("apiKey".into(), json!("new-key"))])),
+        ConfigChange::Delete("apiKey"),
+    ] {
+        assert_eq!(
+            crate::provider_config::apply_config_change("ollama", &fields, change, &old)
+                .unwrap_err(),
+            CONFIG_CHANGED
+        );
+        assert_eq!(std::fs::read(&config.path).unwrap(), before);
+        assert_eq!(std::fs::read(&accounts).ok(), original_accounts);
+    }
+}
+
+#[test]
+#[serial_test::serial]
 fn settings_observe_external_credentials_and_reject_old_edits() {
     let config = Configuration::new();
     let id = "deepseek";

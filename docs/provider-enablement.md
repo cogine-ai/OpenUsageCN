@@ -22,7 +22,7 @@ A connection-page check can verify a disabled provider without enabling it. Use 
 
 If environment inspection fails, Settings keeps saved connections available and the connection page shows a warning. Saved credentials can still be edited, cleared, and checked. An unconfirmed automatic region must be selected explicitly. Confirmed missing environment values are cached for the running app; failed lookups remain retryable.
 
-For connections such as DeepSeek and OpenCode Go, opening the form reads the latest saved settings. If another process changes that connection while the form is open, saving or clearing stops. Choose **重新读取配置**, check the current credential, and try again. The app never repeats the change automatically.
+For connections such as DeepSeek, OpenCode Go and the original Ollama Cloud connection, opening the form reads the latest saved settings. If another process changes that connection while the form is open, saving or clearing stops. Choose **重新读取配置**, check the current credential, and try again. The app never repeats the change automatically.
 
 ## Antigravity
 
