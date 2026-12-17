@@ -325,7 +325,7 @@ The API is read-only and binds only to loopback. It does not expose provider cre
 OpenUsageCN rejects non-loopback `Host` headers and only grants browser CORS reads to loopback or app origins. This reduces DNS rebinding exposure from browser pages. Keep local integrations pointed at `http://127.0.0.1:6736` or `http://localhost:6736`.
 
 
-Claude Platform、WorkBuddy、Trae CN、LiteLLM、SiliconFlow 和 Muse Code 的缓存只用于产生该次结果的连接。更换配置或环境来源后，旧账号读数不会作为新连接的结果；需要重新刷新。无法确认来源的旧缓存同样需要刷新，不按零额度处理。修改 shell 环境变量后请重启应用。
+Claude Platform、WorkBuddy、Trae CN、LiteLLM、SiliconFlow、Muse Code、MiMo、OpenCode Go、DeepSeek 和 xAI 的缓存只用于产生该次结果的连接。保存或清除凭据失败时，原连接仍可使用上次成功刷新的用量。更换配置或环境来源后，需要重新刷新。无法确认来源的缓存不会显示为零额度。修改 shell 环境变量后请重启应用。
 
 
 Kiro exports independent `credits`, `overageCredits` and `bonusCredits` resources when those quantities are verified. They are not added together. Bonus expiry is display text, not a refill/reset. Kiro cache entries follow the selected desktop/CLI source; changing that source requires a fresh result.

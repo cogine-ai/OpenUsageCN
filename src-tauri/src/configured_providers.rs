@@ -68,9 +68,13 @@ pub(crate) fn supports(id: &str) -> bool {
     )
 }
 
-pub(crate) enum ConfigChange<'a> {
-    Save(HashMap<String, Value>),
-    Delete(&'a str),
+pub(crate) use crate::provider_config::ConfigChange;
+
+/// Credentials are already committed. A cleanup error must not keep an old refresh authorized.
+pub(crate) fn clear_snapshot(id: &str) {
+    if let Err(error) = crate::local_http_api::cache::replace_account_projection(id, None) {
+        log::error!("Failed to clear previous usage for {id} after saving credentials: {error}");
+    }
 }
 
 pub(crate) fn apply_config_change(
@@ -78,21 +82,12 @@ pub(crate) fn apply_config_change(
     id: &str,
     fields: &[crate::plugin_engine::manifest::PluginConfigField],
     change: ConfigChange<'_>,
+    expected_revision: &str,
 ) -> Result<(), String> {
-    let clear = || crate::local_http_api::cache::replace_account_projection(id, None);
-    // A failed change emits no settings event. Keep the current refresh able to finish.
-    let save = || match change {
-        ConfigChange::Save(values) => {
-            crate::provider_config::save_plugin_values_with_hook(id, fields, values, clear)
-        }
-        ConfigChange::Delete(field) => {
-            crate::provider_config::delete_plugin_field_with_hook(id, fields, field, clear)
-        }
-    };
     batches.with_connection_commit(
         id,
         &format!("config-{}", uuid::Uuid::new_v4()),
-        save,
+        || crate::provider_config::apply_config_change(id, fields, change, expected_revision),
         |_| {},
     )
 }
@@ -104,11 +99,11 @@ pub(crate) fn save_go_key(
     version: &str,
     key: &str,
     batches: &crate::probe_batches::LatestProbeBatches,
-    clear_snapshot: impl FnOnce() -> Result<(), String>,
+    expected_revision: &str,
 ) -> Result<(), String> {
     let id = "opencode-go";
     let fields = config_fields(id)?;
-    let expected = crate::provider_config::resolved_values_from_disk(id, &fields)?;
+    let expected = crate::provider_config::checked_values(id, &fields, expected_revision)?;
     let deadline = Instant::now() + Duration::from_secs(30);
     let values = HashMap::from([("apiKey".to_string(), Value::String(key.to_string()))]);
     host_api::register_secret_for_redaction(key);
@@ -122,7 +117,7 @@ pub(crate) fn save_go_key(
     batches.with_connection_commit(
         id,
         &format!("config-{}", uuid::Uuid::new_v4()),
-        || crate::provider_config::save_login_values(id, &fields, &expected, values, deadline, clear_snapshot),
+        || crate::provider_config::save_login_values(id, &fields, &expected, values, deadline),
         |_| {},
     )
 }

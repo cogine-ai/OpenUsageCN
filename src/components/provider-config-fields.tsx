@@ -36,7 +36,8 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
   useEffect(() => {
     mounted.current = true
     let cancelled = false
-    if (!initialView) {
+    if (!initialView || reload > 0) {
+      setError(null)
       setPhase("loading")
       getProviderConfig(pluginId).then((next) => {
         if (cancelled) return
@@ -73,6 +74,14 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
     await onSaved(pluginId)
     if (mounted.current) setPhase("connected")
   }
+  // Never replay an edit against a different credential without showing it first.
+  const requireReload = () => {
+    setView(null)
+    setDraft({})
+    setPersisted(false)
+    setPhase("failed")
+    setError("连接设置已更改，请重新读取配置后再试。")
+  }
   /** Persists visible fields, retains other drafts, and then verifies the saved connection. */
   const save = async () => {
     setError(null); setPersisted(false); setPhase("saving")
@@ -82,7 +91,8 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
         await check()
         return
       }
-      await saveProviderConfig(pluginId, Object.fromEntries(visible.map((field) => [field.id, draft[field.id] ?? ""])))
+      const values = Object.fromEntries(visible.map((field) => [field.id, draft[field.id] ?? ""]))
+      await saveProviderConfig(pluginId, values, view?.revision)
       saved = true
       if (mounted.current) { setPersisted("saved"); setPhase("checking") }
       // Start verification immediately after persistence, even if the page closes.
@@ -98,15 +108,16 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
       if (mounted.current) setPhase("connected")
     } catch (err) {
       console.error("Failed to save or verify provider config:", err)
+      if (mounted.current && !saved && err === "provider_config_changed") return requireReload()
       if (mounted.current) { setError(saved || (pluginId === "opencode-go" && !verifyFirst) ? getPluginRecovery(String(err), pluginId).title : verifyFirst ? "无法验证或保存新密钥，原连接未更改。请检查密钥、订阅和网络。" : "保存失败，请重试。"); setPhase("failed") }
     }
   }
   /** Deletes one saved credential and verifies the remaining connection sources. */
   const clear = async (fieldId: string) => {
-    setPhase("saving"); setError(null)
+    setPhase("saving"); setError(null); setPersisted(false)
     let deleted = false
     try {
-      await deleteProviderConfigField(pluginId, fieldId)
+      await deleteProviderConfigField(pluginId, fieldId, view?.revision)
       deleted = true
       if (mounted.current) { setPersisted("cleared"); setPhase("checking") }
       const [next, result] = await Promise.allSettled([getProviderConfig(pluginId), onSaved(pluginId)])
@@ -116,6 +127,7 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
       if (mounted.current) setPhase("connected")
     } catch (err) {
       console.error("Failed to clear provider config:", err)
+      if (mounted.current && !deleted && err === "provider_config_changed") return requireReload()
       if (mounted.current) { setError(deleted ? getPluginRecovery(String(err), pluginId).title : "无法清除凭据，请重试。"); setPhase("failed") }
     }
   }

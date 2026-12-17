@@ -181,8 +181,8 @@ fn replace_projection_before(
     } else {
         let mut state = super::cache_state().lock().expect("cache state poisoned");
         if configured_deletion {
-            // The failed configuration mutation is aborted. A later account's cache must
-            // not be deleted by retrying this unscoped tombstone from another process.
+            // A later account's cache must not be deleted by retrying this unscoped
+            // removal after the configuration lock has been released.
             state.forced_projections.remove(provider_id);
         }
         super::flush::schedule_cache_flush_locked(&mut state);

@@ -105,6 +105,71 @@ impl Drop for Configuration {
 
 #[test]
 #[serial_test::serial]
+fn settings_observe_external_credentials_and_reject_old_edits() {
+    let config = Configuration::new();
+    let id = "deepseek";
+    let fields = config_fields(id).unwrap();
+    let write = |token: &str| {
+        let file = json!({"providers": {id: {"source":"platform", "platformToken":token}}});
+        std::fs::write(&config.path, file.to_string()).unwrap();
+    };
+    let view = || crate::provider_config::view_for_plugin(id, &fields).unwrap();
+    write("first-1111");
+    let first = serde_json::to_value(view()).unwrap();
+    write("second-2222");
+    let second = serde_json::to_value(view()).unwrap();
+    assert_eq!(first["values"]["platformToken"]["hint"], "...1111");
+    assert_eq!(second["values"]["platformToken"]["hint"], "...2222");
+    assert!(!second.to_string().contains("second-2222"));
+
+    let batches = crate::probe_batches::LatestProbeBatches::default();
+    batches.begin_batch("pending", &[id.into()]);
+    let stale = second["revision"].as_str().unwrap();
+    write("changed-2222");
+    let before = std::fs::read(&config.path).unwrap();
+    for change in [
+        ConfigChange::Delete("platformToken"),
+        ConfigChange::Save(HashMap::from([(
+            "platformToken".into(),
+            json!("new-token"),
+        )])),
+    ] {
+        assert_eq!(
+            apply_config_change(&batches, id, &fields, change, stale).unwrap_err(),
+            "provider_config_changed"
+        );
+        assert_eq!(std::fs::read(&config.path).unwrap(), before);
+        assert!(batches.commit_if_latest("pending", id, || ()).is_some());
+    }
+    let fresh = view().revision.unwrap();
+    assert_ne!(fresh, stale);
+    // Once committed, even a cache directory failure must retire the old refresh.
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    let path = blocked.path();
+    crate::local_http_api::cache::init_with_catalog(
+        path,
+        path,
+        vec![id.into()],
+        vec![],
+        "test".into(),
+    );
+    apply_config_change(
+        &batches,
+        id,
+        &fields,
+        ConfigChange::Delete("platformToken"),
+        &fresh,
+    )
+    .unwrap();
+    assert!(!view().stored_fields.contains(&"platformToken".into()));
+    assert!(batches.commit_if_latest("pending", id, || ()).is_none());
+    blocked.close().unwrap();
+    crate::local_http_api::cache::flush_cache().unwrap();
+}
+
+#[test]
+#[serial_test::serial]
 fn failed_save_preserves_the_in_flight_refresh_until_a_successful_retry() {
     check_config_change(
         || {
@@ -146,16 +211,54 @@ fn check_config_change(change: impl Fn() -> ConfigChange<'static>, expected_toke
     let probe = Probe::run(&plugin, &dir.path().to_owned(), "test");
     assert!(runtime::probe_error_message(&probe.output).is_none());
 
-    // A cache write failure aborts the settings change before replacing the credential.
-    let blocked = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
-    let path = blocked.path().to_owned();
+    let path = dir.path().to_owned();
     cache::init_with_catalog(&path, &path, vec![id.into()], vec![], "test".into());
-    assert!(apply_config_change(&batches, id, &fields, change()).is_err());
+    probe.publish(|_, _| Ok(())).unwrap();
+    cache::flush_cache().unwrap();
+    // Leave the file readable and the writer lock available, but fail the final write.
+    #[cfg(unix)]
+    let target = {
+        // The file name fits, but the staged sibling with its UUID suffix cannot fit.
+        let target = path.join("p".repeat(240));
+        std::fs::rename(&configuration.path, &target).unwrap();
+        std::os::unix::fs::symlink(&target, &configuration.path).unwrap();
+        target
+    };
+    #[cfg(windows)]
+    let guard = {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&configuration.path)
+            .unwrap()
+    };
+    let revision = crate::provider_config::view_for_plugin(id, &fields)
+        .unwrap()
+        .revision
+        .unwrap();
+    let failed = apply_config_change(&batches, id, &fields, change(), &revision);
+    #[cfg(unix)]
+    std::fs::rename(target, &configuration.path).unwrap();
+    #[cfg(windows)]
+    drop(guard);
+    assert!(
+        failed
+            .unwrap_err()
+            .contains("Failed to replace provider config")
+    );
     let saved =
         || serde_json::from_slice::<Value>(&std::fs::read(&configuration.path).unwrap()).unwrap();
     assert_eq!(saved(), original);
+    assert_eq!(
+        cache::snapshot_for_provider(id).unwrap().plan.as_deref(),
+        Some("Original")
+    );
+    assert_eq!(
+        cache::load_cache(&path)[id].plan.as_deref(),
+        Some("Original")
+    );
 
-    blocked.close().unwrap();
     let delivered = batches.commit_if_latest("pending", id, || {
         probe.publish(|output, _| Ok(output.plan.clone()))
     });
@@ -167,7 +270,7 @@ fn check_config_change(change: impl Fn() -> ConfigChange<'static>, expected_toke
     );
 
     batches.begin_batch("before-retry", &[id.into()]);
-    apply_config_change(&batches, id, &fields, change()).unwrap();
+    apply_config_change(&batches, id, &fields, change(), &revision).unwrap();
     assert_eq!(
         saved()["providers"][id]["platformToken"].as_str(),
         expected_token
@@ -242,12 +345,26 @@ fn go_key_replacement_requires_a_valid_quota_before_changing_storage() {
             return {{status:200,bodyText:JSON.stringify({{usage:{{rolling:item, weekly:item, monthly:item}}}})}};
         }};
         {}"#, plugin.entry_script);
-    let save = |key: &str| save_go_key(&plugin, &dir.path().to_owned(), "test", key, &batches, || Ok(()));
+    let id = "opencode-go";
+    let path = dir.path().to_owned();
+    crate::local_http_api::cache::init_with_catalog(
+        &path,
+        &path,
+        vec![id.into()],
+        vec![],
+        "test".into(),
+    );
+    let revision = crate::provider_config::view_for_plugin(id, &config_fields(id).unwrap())
+        .unwrap()
+        .revision
+        .unwrap();
+    let save = |key: &str| save_go_key(&plugin, &path, "test", key, &batches, &revision);
     assert!(save("invalid-go").is_err());
     assert_eq!(std::fs::read_to_string(&configuration.path).unwrap(), original);
     save("good-go").unwrap();
     let updated: Value = serde_json::from_slice(&std::fs::read(&configuration.path).unwrap()).unwrap();
     assert_eq!(updated["providers"]["opencode-go"]["apiKey"], "good-go");
+    assert_eq!(save("good-go").unwrap_err(), "provider_config_changed");
 }
 
 #[test]

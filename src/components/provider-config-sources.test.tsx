@@ -38,7 +38,7 @@ describe("Provider Config Environment Sources", () => {
 
   it("keeps saved credentials editable and verifies them while displaying the lookup warning", async () => {
     mocks.getProviderConfig.mockResolvedValue({ values: { apiKey: { type: "secret", configured: true, hint: "...abcd" } },
-      storedFields: ["apiKey"], environmentError: warning, environmentUnresolved: ["DEEPSEEK_API_KEY"] })
+      revision: "saved", storedFields: ["apiKey"], environmentError: warning, environmentUnresolved: ["DEEPSEEK_API_KEY"] })
     const onSaved = vi.fn().mockResolvedValue(undefined)
     render(<ProviderConfigFields pluginId="deepseek" fields={[key]} onSaved={onSaved} />)
     expect(await screen.findByRole("alert")).toHaveTextContent(warning)
@@ -48,7 +48,7 @@ describe("Provider Config Environment Sources", () => {
     await userEvent.click(screen.getByRole("button", { name: "保存并检查" }))
     expect(await screen.findByText("连接成功")).toBeVisible()
     expect(onSaved).toHaveBeenCalledExactlyOnceWith("deepseek")
-    expect(mocks.saveProviderConfig).toHaveBeenCalledWith("deepseek", { apiKey: "new-secret" })
+    expect(mocks.saveProviderConfig).toHaveBeenCalledWith("deepseek", { apiKey: "new-secret" }, "saved")
     expect(screen.getByRole("alert")).toHaveTextContent(warning)
   })
 

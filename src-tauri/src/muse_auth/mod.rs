@@ -343,11 +343,6 @@ pub(crate) async fn poll_muse_login(
                             expected,
                             values,
                             save_valid_until,
-                            || {
-                                crate::local_http_api::cache::replace_account_projection(
-                                    "muse", None,
-                                )
-                            },
                         )
                     },
                     |previous_batch_id| {

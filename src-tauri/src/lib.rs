@@ -1068,6 +1068,7 @@ fn detect_local_provider_credentials(
 async fn save_provider_config(
     plugin_id: String,
     values: HashMap<String, serde_json::Value>,
+    expected_revision: Option<String>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> Result<(), String> {
     let batches = Arc::clone(&state.lock().map_err(|_| "应用状态暂不可用。")?.latest_probe_batches);
@@ -1084,9 +1085,10 @@ async fn save_provider_config(
             (plugin.clone(), locked.app_data_dir.clone(), locked.app_version.clone())
         };
         return tauri::async_runtime::spawn_blocking(move || {
-            configured_providers::save_go_key(&plugin, &dir, &version, &key, &batches, || {
-                local_http_api::cache::replace_account_projection(&plugin_id, None)
-            })
+            configured_providers::save_go_key(
+                &plugin, &dir, &version, &key, &batches,
+                expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+            )
         }).await.map_err(|_| {
             log::error!("OpenCode Go verification worker failed");
             "无法检查 OpenCode Go 连接。".to_string()
@@ -1102,6 +1104,7 @@ async fn save_provider_config(
             &plugin_id,
             &fields,
             configured_providers::ConfigChange::Save(values),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
         );
     }
     if plugin_id == "ollama" {
@@ -1117,6 +1120,7 @@ async fn save_provider_config(
 fn delete_provider_config_field(
     plugin_id: String,
     field_id: String,
+    expected_revision: Option<String>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> Result<(), String> {
     let batches = Arc::clone(&state.lock().map_err(|_| "应用状态暂不可用。")?.latest_probe_batches);
@@ -1127,6 +1131,7 @@ fn delete_provider_config_field(
             &plugin_id,
             &fields,
             configured_providers::ConfigChange::Delete(&field_id),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
         );
     }
     if plugin_id == "ollama" {
