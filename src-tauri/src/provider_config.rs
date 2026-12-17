@@ -341,6 +341,11 @@ pub fn view_for_plugin(
 }
 
 #[cfg(test)]
+pub(super) fn reload_store_for_test() {
+    *store().lock().unwrap() = load_from_default_path();
+}
+
+#[cfg(test)]
 pub(super) fn reset_load_state_for_test() {
     LOAD_DEGRADED.store(false, Ordering::Release);
 }

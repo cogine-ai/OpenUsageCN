@@ -171,7 +171,11 @@ pub(super) fn read_for_write(
     }
     merge_persisted_providers_if_degraded(path, &mut config);
     if LOAD_DEGRADED.load(Ordering::Acquire) && !has_recoverable_disk_config(path) {
-        return Err(damaged_config_message(path));
+        // A checked write can recreate a missing file once the damaged backup is gone too.
+        let backup = path.with_extension("json.bak");
+        if checked_provider.is_none() || !matches!(backup.try_exists(), Ok(false)) {
+            return Err(damaged_config_message(path));
+        }
     }
     // A checked edit must still match the empty record currently on disk.
     if let Some(id) = checked_provider {

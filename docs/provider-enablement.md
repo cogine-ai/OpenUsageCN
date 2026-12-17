@@ -26,6 +26,8 @@ For connections such as DeepSeek, OpenCode Go and the original Ollama Cloud conn
 
 If `providers.json` disappears while the app is running, saving a connection restores the other connections the app still has in memory. A replacement file takes precedence, even if it contains no connections.
 
+If both the settings file and its backup are damaged, move both files aside before saving again.
+
 ## Antigravity
 
 On macOS, enable **Antigravity** manually and refresh its card. Enabling it does not run the

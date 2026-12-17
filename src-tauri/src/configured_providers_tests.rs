@@ -100,6 +100,7 @@ impl Drop for Configuration {
         } else {
             let _ = std::fs::remove_file(&self.path);
         }
+        crate::provider_config::reload_store_for_test();
     }
 }
 
@@ -238,6 +239,31 @@ fn rebuilding_missing_settings_preserves_other_connections_and_rejects_stale_edi
     save("apiKey", "after-reset", &revision()).unwrap();
     let reset: Value = serde_json::from_slice(&std::fs::read(&config.path).unwrap()).unwrap();
     assert_eq!(reset["providers"], json!({"deepseek": {"apiKey": "after-reset"}}));
+}
+
+#[test]
+#[serial_test::serial]
+fn a_checked_save_can_rebuild_after_both_damaged_files_are_moved_aside() {
+    let config = Configuration::new();
+    let backup = config.path.with_extension("json.bak");
+    std::fs::write(&config.path, "{damaged").unwrap();
+    crate::provider_config::reload_store_for_test();
+    assert!(backup.exists());
+    let moved = tempfile::tempdir_in(config.path.parent().unwrap()).unwrap();
+    std::fs::rename(&config.path, moved.path().join("original")).unwrap();
+    let id = "deepseek";
+    let fields = config_fields(id).unwrap();
+    let view = || crate::provider_config::view_for_plugin(id, &fields).unwrap();
+    let revision = view().revision.unwrap();
+    let save = || {
+        let change = ConfigChange::Save(HashMap::from([("apiKey".into(), json!("new"))]));
+        crate::provider_config::apply_config_change(id, &fields, change, &revision)
+    };
+    assert!(save().is_err());
+    assert!(!config.path.exists());
+    std::fs::rename(backup, moved.path().join("backup")).unwrap();
+    save().unwrap();
+    assert!(view().stored_fields.contains(&"apiKey".into()));
 }
 
 #[test]
