@@ -101,5 +101,6 @@ A late cache read cannot overwrite a manual refresh. Disabling Antigravity hides
 ## Service Status
 
 The app pauses status page checks while the panel is hidden and shares successful checks across
-views for five minutes. When the panel reopens, an overdue check runs immediately. These checks
-are separate from provider quota refresh and notification timing.
+views for five minutes. When the panel reopens, it immediately shows any fresh result, including
+a check that finished while the panel was hidden. An overdue check runs immediately. These
+checks are separate from provider quota refresh and notification timing.

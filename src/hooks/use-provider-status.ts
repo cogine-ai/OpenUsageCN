@@ -64,6 +64,7 @@ export function useProviderStatus(
       const last = checkedAt.get(pluginId)
       const age = last === undefined ? Infinity : Date.now() - last
       if (age >= 0 && age < POLL_INTERVAL_MS) {
+        setStatusState({ pluginId, status: successfulStatus.get(pluginId) ?? null })
         timer = window.setTimeout(schedule, POLL_INTERVAL_MS - age)
         return
       }

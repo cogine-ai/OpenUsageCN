@@ -112,7 +112,7 @@ Validation rules:
 
 ### Status Page (Optional)
 
-`statusPage` enables a lightweight outage notice for providers that publish an Atlassian Statuspage v2 status endpoint. Every five minutes, the app checks it through the Tauri backend. Healthy providers do not add anything to the UI. If a later check cannot reach the status service, the last successful result remains visible instead of guessing that the provider is healthy or unavailable.
+`statusPage` enables a lightweight outage notice for providers that publish an Atlassian Statuspage v2 status endpoint. The app checks it every five minutes while the panel is visible. Reopening the panel shows the latest result immediately and only requests a new one if the result is missing or overdue. Healthy providers do not add anything to the UI. If a later check cannot reach the status service, the last successful result remains visible instead of guessing that the provider is healthy or unavailable.
 
 | Field    | Type   | Required | Description |
 |----------|--------|----------|-------------|
