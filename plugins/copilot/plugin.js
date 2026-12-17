@@ -91,19 +91,26 @@
     return null;
   }
 
-  function loadToken(ctx) {
-    return (
-      loadTokenFromKeychain(ctx) ||
-      loadTokenFromGhCli(ctx) ||
-      loadTokenFromStateFile(ctx)
-    );
+  function loadToken(ctx, waits) {
+    const cached = loadTokenFromKeychain(ctx);
+    if (cached && !waits[ctx.host.crypto.sha256Hex(cached.token)]) return cached;
+    // A different gh login can refresh while the cached login is waiting.
+    return loadTokenFromGhCli(ctx) || cached || loadTokenFromStateFile(ctx);
   }
 
   function validRetryTime(time, now) {
     return Number.isFinite(time) && time > now && time <= now + 7 * 24 * 60 * 60 * 1000;
   }
 
-  function checkRateLimit(ctx, resp, token, path) {
+  function activeWaits(ctx) {
+    const saved = readJson(ctx, ctx.app.pluginDataDir + "/rate-limit.json");
+    const now = Date.now();
+    return Object.fromEntries(
+      Object.entries(saved || {}).filter(([, until]) => validRetryTime(until, now)),
+    );
+  }
+
+  function checkRateLimit(ctx, resp, fingerprint, waits) {
     if (resp.status !== 429 && resp.status !== 403) return;
     const headers = resp.headers || {};
     const remaining = headers["x-ratelimit-remaining"] ?? headers["X-RateLimit-Remaining"];
@@ -116,15 +123,17 @@
     const retryAt = /^\d+$/.test(retryAfter) ? now + Number(retryAfter) * 1000
       : / GMT$/.test(retryAfter) ? Date.parse(retryAfter) : 0;
     const until = Math.max(validRetryTime(resetAt, now) ? resetAt : 0, validRetryTime(retryAt, now) ? retryAt : 0);
-    if (until) writeJson(ctx, path, { until, fingerprint: ctx.host.crypto.sha256Hex(token) });
+    if (until) {
+      waits[fingerprint] = until;
+      writeJson(ctx, ctx.app.pluginDataDir + "/rate-limit.json", waits);
+    }
     ctx.host.log.warn("GitHub rate limited the Copilot request (HTTP " + resp.status + ")");
     throw RATE_LIMIT_MESSAGE;
   }
 
-  function fetchUsage(ctx, token) {
-    const path = ctx.app.pluginDataDir + "/rate-limit.json";
-    const wait = readJson(ctx, path);
-    if (wait && validRetryTime(wait.until, Date.now()) && wait.fingerprint === ctx.host.crypto.sha256Hex(token)) {
+  function fetchUsage(ctx, token, waits) {
+    const fingerprint = ctx.host.crypto.sha256Hex(token);
+    if (waits[fingerprint]) {
       ctx.host.log.info("Copilot refresh deferred until the GitHub rate limit expires");
       throw RATE_LIMIT_MESSAGE;
     }
@@ -147,7 +156,7 @@
       ctx.host.log.error("Copilot usage request failed");
       throw "Usage request failed. Check your connection.";
     }
-    checkRateLimit(ctx, resp, token, path);
+    checkRateLimit(ctx, resp, fingerprint, waits);
     return resp;
   }
 
@@ -200,30 +209,23 @@
   }
 
   function probe(ctx) {
-    const cred = loadToken(ctx);
+    const waits = activeWaits(ctx);
+    let cred = loadToken(ctx, waits);
     if (!cred) {
       throw "Not logged in. Run `gh auth login` first.";
     }
 
-    let token = cred.token;
-    let source = cred.source;
-
-    let resp = fetchUsage(ctx, token);
+    let resp = fetchUsage(ctx, cred.token, waits);
 
     if (resp.status === 401 || resp.status === 403) {
       // If cached token is stale, clear it and try fallback sources
-      if (source === "keychain") {
+      if (cred.source === "keychain") {
         ctx.host.log.info("cached token invalid, trying fallback sources");
         clearCachedToken(ctx);
         const fallback = loadTokenFromGhCli(ctx);
         if (fallback) {
-          resp = fetchUsage(ctx, fallback.token);
-          if (resp.status >= 200 && resp.status < 300) {
-            // Fallback worked, persist the new token
-            saveToken(ctx, fallback.token);
-            token = fallback.token;
-            source = fallback.source;
-          }
+          cred = fallback;
+          resp = fetchUsage(ctx, cred.token, waits);
         }
       }
       // Still failing after retry
@@ -241,15 +243,11 @@
       );
     }
 
-    // Persist gh-cli token to OpenUsageCN keychain for future use
-    if (source === "gh-cli") {
-      saveToken(ctx, token);
-    }
-
     const data = ctx.util.tryParseJson(resp.bodyText);
     if (data === null) {
       throw "Usage response invalid. Try again later.";
     }
+    if (cred.source === "gh-cli") saveToken(ctx, cred.token);
 
     ctx.host.log.info("usage fetch succeeded");
 

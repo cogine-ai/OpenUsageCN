@@ -47,6 +47,9 @@ describe("Copilot quota refresh", () => {
     [429, { "Retry-After": "Mon, 02 Feb 2026 00:02:00 GMT" }],
     [403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse("2026-02-02T00:02Z") / 1000) }],
   ])("honors the server wait across probes for %i %j", async (status, headers) => {
+    ctx.host.keychain.readGenericPassword.mockImplementation((name) =>
+      name === "OpenUsageCN-copilot" ? '{"token":"cached"}' : "cached",
+    );
     ctx.host.http.request
       .mockReturnValueOnce({ status, headers })
       .mockReturnValue({ status: 200, bodyText: '{"copilot_plan":"pro"}' });
@@ -70,6 +73,50 @@ describe("Copilot quota refresh", () => {
     ctx.host.keychain.readGenericPassword.mockReturnValue('{"token":"new"}');
     expect(plugin.probe(ctx).plan).toBe("Business");
     expect(ctx.host.http.request).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses a different GitHub CLI login while the cached token is waiting", () => {
+    ctx.host.http.request
+      .mockReturnValueOnce({ status: 429, headers: { "retry-after": "120" } })
+      .mockReturnValueOnce({ status: 200, bodyText: '{"copilot_plan":"business"}' });
+    expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
+    expect(plugin.probe(ctx).plan).toBe("Business");
+    expect(ctx.host.http.request.mock.calls.map(([req]) => req.headers.Authorization))
+      .toEqual(["token cached", "token alternative"]);
+    expect(ctx.host.keychain.writeGenericPassword).toHaveBeenCalledWith(
+      "OpenUsageCN-copilot", '{"token":"alternative"}',
+    );
+    expect(ctx.host.keychain.deleteGenericPassword).not.toHaveBeenCalled();
+  });
+
+  it("keeps independent waits when the GitHub CLI login is also limited", () => {
+    ctx.host.http.request
+      .mockReturnValueOnce({ status: 429, headers: { "retry-after": "120" } })
+      .mockReturnValueOnce({ status: 403, headers: { "retry-after": "30" } })
+      .mockReturnValueOnce({ status: 200, bodyText: '{"copilot_plan":"pro"}' });
+    for (let i = 0; i < 3; i++) {
+      expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
+    }
+    expect(ctx.host.http.request).toHaveBeenCalledTimes(2);
+    expect(ctx.host.keychain.writeGenericPassword).not.toHaveBeenCalled();
+    expect(JSON.stringify(ctx.host.fs.writeText.mock.calls)).not.toMatch(/cached|alternative/);
+    vi.advanceTimersByTime(30_000);
+    expect(plugin.probe(ctx).plan).toBe("Pro");
+    expect(ctx.host.http.request.mock.calls[2][0].headers.Authorization).toBe("token alternative");
+  });
+
+  it.each([
+    [{ status: 401 }, "Token invalid"],
+    [{ status: 200, bodyText: "invalid" }, "Usage response invalid"],
+  ])("keeps the waiting login when the CLI returns %j", (response, error) => {
+    ctx.host.http.request
+      .mockReturnValueOnce({ status: 429, headers: { "retry-after": "120" } })
+      .mockReturnValueOnce(response);
+    expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
+    expect(() => plugin.probe(ctx)).toThrow(error);
+    expect(ctx.host.keychain.deleteGenericPassword).not.toHaveBeenCalled();
+    expect(ctx.host.keychain.writeGenericPassword).not.toHaveBeenCalled();
+    expect(ctx.host.fs.exists(ctx.app.pluginDataDir + "/auth.json")).toBe(false);
   });
 
   it.each([

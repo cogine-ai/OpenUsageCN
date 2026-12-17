@@ -99,7 +99,7 @@ All progress lines include:
 
 ## Errors
 
-GitHub can [limit requests](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) with HTTP 429, or HTTP 403 with `Retry-After` or zero remaining requests. OpenUsageCN keeps your login. When GitHub provides a valid wait time, even a manual refresh waits until that time before contacting GitHub again. A different login can refresh independently.
+GitHub can [limit requests](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) with HTTP 429, or HTTP 403 with `Retry-After` or zero remaining requests. OpenUsageCN keeps your login and respects GitHub's wait time even on manual refresh. If you switch accounts with `gh auth login` during that wait, the next refresh can use the new login. Each login has its own wait time.
 
 | Condition       | Message                                           |
 |-----------------|---------------------------------------------------|
