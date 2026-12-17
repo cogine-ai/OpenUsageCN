@@ -56,6 +56,8 @@ priority for that window. The mapping follows the
 
 #### Count Example
 
+The five-hour and weekly allowances stay separate even when both have the same counts and reset time.
+
 ```jsonc
 {
   "usage": {

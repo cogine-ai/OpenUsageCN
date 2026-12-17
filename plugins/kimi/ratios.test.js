@@ -18,6 +18,14 @@ function probe(data) {
 }
 
 describe("Kimi Code ratio windows", () => {
+  it("does not duplicate identical counts without a distinct window duration", () => {
+    const detail = { limit: 100, used: 10, resetTime: "2099-02-11T00:00:00Z" }
+    const lines = probe({ usage: detail, limits: [{ detail }] })
+    expect(lines.filter((line) => line.type === "progress")).toMatchObject([
+      { label: "Session", used: 10 },
+    ])
+  })
+
   it("uses the reported ratios and reset times, without a fixed monthly duration", () => {
     const lines = probe({
       usages: {

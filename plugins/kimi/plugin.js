@@ -301,6 +301,7 @@
 
   function sameQuota(a, b) {
     if (!a || !b) return false
+    if (a.periodMs != null && b.periodMs != null && a.periodMs !== b.periodMs) return false
     return (
       a.quota.used === b.quota.used &&
       a.quota.limit === b.quota.limit &&
