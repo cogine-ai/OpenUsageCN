@@ -75,6 +75,17 @@ describe("Copilot quota refresh", () => {
     expect(ctx.host.http.request).toHaveBeenCalledTimes(2);
   });
 
+  it("honors a saved wait for the cached token when the CLI has no other login", () => {
+    const wait = { fingerprint: ctx.host.crypto.sha256Hex("cached"), until: Date.now() + 60_000 };
+    ctx.host.fs.writeText(ctx.app.pluginDataDir + "/rate-limit.json", JSON.stringify(wait));
+    ctx.host.keychain.readGenericPassword.mockImplementation((name) =>
+      name === "OpenUsageCN-copilot" ? '{"token":"cached"}' : null,
+    );
+    ctx.host.http.request.mockReturnValue({ status: 200, bodyText: '{"copilot_plan":"pro"}' });
+    expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
+    expect(ctx.host.http.request).not.toHaveBeenCalled();
+  });
+
   it("uses a different GitHub CLI login while the cached token is waiting", () => {
     ctx.host.http.request
       .mockReturnValueOnce({ status: 429, headers: { "retry-after": "120" } })

@@ -93,7 +93,7 @@
 
   function loadToken(ctx, waits) {
     const cached = loadTokenFromKeychain(ctx);
-    if (cached && !waits[ctx.host.crypto.sha256Hex(cached.token)]) return cached;
+    if (cached && !isWaiting(ctx, cached.token, waits)) return cached;
     // A different gh login can refresh while the cached login is waiting.
     return loadTokenFromGhCli(ctx) || cached || loadTokenFromStateFile(ctx);
   }
@@ -105,12 +105,16 @@
   function activeWaits(ctx) {
     const saved = readJson(ctx, ctx.app.pluginDataDir + "/rate-limit.json");
     const now = Date.now();
-    return Object.fromEntries(
-      Object.entries(saved || {}).filter(([, until]) => validRetryTime(until, now)),
-    );
+    return [].concat(saved || []).filter((wait) => validRetryTime(wait?.until, now));
   }
 
-  function checkRateLimit(ctx, resp, fingerprint, waits) {
+  function isWaiting(ctx, token, waits) {
+    if (!waits.length) return false;
+    const fingerprint = ctx.host.crypto.sha256Hex(token);
+    return waits.some((wait) => wait.fingerprint === fingerprint);
+  }
+
+  function checkRateLimit(ctx, resp, token, waits) {
     if (resp.status !== 429 && resp.status !== 403) return;
     const headers = resp.headers || {};
     const remaining = headers["x-ratelimit-remaining"] ?? headers["X-RateLimit-Remaining"];
@@ -124,7 +128,7 @@
       : / GMT$/.test(retryAfter) ? Date.parse(retryAfter) : 0;
     const until = Math.max(validRetryTime(resetAt, now) ? resetAt : 0, validRetryTime(retryAt, now) ? retryAt : 0);
     if (until) {
-      waits[fingerprint] = until;
+      waits.push({ until, fingerprint: ctx.host.crypto.sha256Hex(token) });
       writeJson(ctx, ctx.app.pluginDataDir + "/rate-limit.json", waits);
     }
     ctx.host.log.warn("GitHub rate limited the Copilot request (HTTP " + resp.status + ")");
@@ -132,8 +136,7 @@
   }
 
   function fetchUsage(ctx, token, waits) {
-    const fingerprint = ctx.host.crypto.sha256Hex(token);
-    if (waits[fingerprint]) {
+    if (isWaiting(ctx, token, waits)) {
       ctx.host.log.info("Copilot refresh deferred until the GitHub rate limit expires");
       throw RATE_LIMIT_MESSAGE;
     }
@@ -156,7 +159,7 @@
       ctx.host.log.error("Copilot usage request failed");
       throw "Usage request failed. Check your connection.";
     }
-    checkRateLimit(ctx, resp, fingerprint, waits);
+    checkRateLimit(ctx, resp, token, waits);
     return resp;
   }
 
