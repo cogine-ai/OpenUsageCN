@@ -162,6 +162,23 @@ describe("DeepSeek Platform reports", () => {
     expect(JSON.stringify([output, ctx.host.log.error.mock.calls])).not.toMatch(/private-|synthetic-deepseek|sk-inactive/)
   })
 
+  it("keeps model usage and counts only reported tool calls in sparse buckets", () => {
+    const ctx = fixture()
+    setReports(ctx, success({
+      series: [{ buckets: [{ time: yesterday, usage: { REQUEST: 7, RESPONSE_TOKEN: 11 } }] }],
+      function_series: [{ buckets: [
+        { time: start },
+        { time: start + DAY, usage: { REQUEST: 9 } },
+        { time: start + 2 * DAY, usage: { FUNCTION_CALL: null } },
+        { time: start + 3 * DAY, usage: { FUNCTION_CALL: "0" } },
+        { time: yesterday, usage: { FUNCTION_CALL: 3 } },
+      ] }],
+    }))
+    const { lines } = plugin.probeReports(ctx)
+    expect(lines.find(row => row.label === "Tokens")?.value).toBe("11")
+    expect(lines.find(row => row.label === "Daily Requests")?.points).toMatchObject([{ label: "2026-03-09", value: 10 }])
+  })
+
   it("counts a full 30 dates as ready and combines daily costs only within each currency", () => {
     const ctx = fixture()
     const buckets = Array.from({ length: 30 }, (_, day) => ({ time: start + DAY * day, usage: { REQUEST: 1, RESPONSE_TOKEN: 0 } }))

@@ -14,11 +14,12 @@
     throw new Error("Invalid DeepSeek Platform report")
   }
 
-  function add(days, date, raw, isCost = false) {
+  function add(days, date, raw, kind = "counter") {
     const value = typeof raw === "number" ? raw :
       typeof raw === "string" && /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN
     const sum = (days.get(date) || 0) + value
-    if (value < 0 || !Number.isFinite(sum) || (!isCost && (!Number.isSafeInteger(value) || !Number.isSafeInteger(sum)))) invalid()
+    if (value < 0 || !Number.isFinite(sum) || (kind !== "cost" && (!Number.isSafeInteger(value) || !Number.isSafeInteger(sum)))) invalid()
+    if (kind === "tool" && value === 0) return
     days.set(date, sum)
   }
 
@@ -47,7 +48,9 @@
     })
     // Tool calls are a separate series. REQUEST there can repeat the same calls.
     eachBucket(data.function_series ?? [], range, (date, { usage }) => {
-      add(requests, date, usage?.FUNCTION_CALL)
+      if (usage == null) return
+      if (typeof usage !== "object" || Array.isArray(usage)) invalid()
+      if (usage.FUNCTION_CALL != null) add(requests, date, usage.FUNCTION_CALL, "tool")
     })
     return [
       { id: "tokens", label: "Tokens", days: tokens },
@@ -62,7 +65,7 @@
       const currency = block?.currency
       if (currency !== "CNY" && currency !== "USD") invalid()
       const days = currencies.get(currency) || new Map()
-      eachBucket(block.series, range, (date, bucket) => add(days, date, bucket.cost, true))
+      eachBucket(block.series, range, (date, bucket) => add(days, date, bucket.cost, "cost"))
       currencies.set(currency, days)
     }
     if (!currencies.size) return [{ id: "cost", label: "Spend", days: new Map() }]

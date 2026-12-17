@@ -93,6 +93,7 @@ Windows offers only official statistics. Source explanations are available under
 In DeepSeek details, the API key reads balances only. Choose **连接 DeepSeek 开放平台** to use
 a platform session for both balances and history. **加载用量历史** reads the last 30 completed
 UTC days. Requests, tokens and costs have separate coverage. CNY and USD remain separate.
+Missing tool-call counts leave the reported model requests and tokens intact.
 
 OpenRouter and Ollama detail pages retain **Load Reports** independently of quota refresh.
 Reports use the current connection and are not added to local log estimates or Cursor caches.
