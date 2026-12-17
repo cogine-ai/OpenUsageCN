@@ -105,20 +105,7 @@ fn change_at(
         .lock()
         .expect("provider config save lock poisoned");
     let _file_guard = login::lock_config_file(path)?;
-    let (mut config, original) = login::read(path)?;
-    if expected.is_none() {
-        if original.is_none() {
-            config = store()
-                .lock()
-                .expect("provider config store poisoned")
-                .clone();
-        }
-        merge_persisted_providers_if_degraded(path, &mut config);
-        if LOAD_DEGRADED.load(Ordering::Acquire) && !has_recoverable_disk_config(path) {
-            return Err(damaged_config_message(path));
-        }
-    }
-
+    let (mut config, original) = read_for_write(path, expected.map(|_| id))?;
     let mut stored = config.providers.remove(id).unwrap_or_default();
     if let Some(expected) = expected {
         check_revision(id, &stored, expected)?;
@@ -167,4 +154,28 @@ fn change_at(
         crate::configured_providers::clear_snapshot(id);
     }
     Ok(())
+}
+
+pub(super) fn read_for_write(
+    path: &Path,
+    checked_provider: Option<&str>,
+) -> Result<(ProviderConfigFile, Option<Vec<u8>>), String> {
+    let (mut config, original) = login::read(path)?;
+    if original.is_none() {
+        config = store()
+            .lock()
+            .expect("provider config store poisoned")
+            .clone();
+    } else if checked_provider.is_some() {
+        return Ok((config, original));
+    }
+    merge_persisted_providers_if_degraded(path, &mut config);
+    if LOAD_DEGRADED.load(Ordering::Acquire) && !has_recoverable_disk_config(path) {
+        return Err(damaged_config_message(path));
+    }
+    // A checked edit must still match the empty record currently on disk.
+    if let Some(id) = checked_provider {
+        config.providers.remove(id);
+    }
+    Ok((config, original))
 }

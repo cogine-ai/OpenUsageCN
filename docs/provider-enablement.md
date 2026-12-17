@@ -24,6 +24,8 @@ If environment inspection fails, Settings keeps saved connections available and 
 
 For connections such as DeepSeek, OpenCode Go and the original Ollama Cloud connection, opening the form reads the latest saved settings. If another process changes that connection while the form is open, saving or clearing stops. Choose **重新读取配置**, check the current credential, and try again. The app never repeats the change automatically.
 
+If `providers.json` disappears while the app is running, saving a connection restores the other connections the app still has in memory. A replacement file takes precedence, even if it contains no connections.
+
 ## Antigravity
 
 On macOS, enable **Antigravity** manually and refresh its card. Enabling it does not run the

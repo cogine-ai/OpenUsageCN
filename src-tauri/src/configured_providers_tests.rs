@@ -209,6 +209,39 @@ fn settings_observe_external_credentials_and_reject_old_edits() {
 
 #[test]
 #[serial_test::serial]
+fn rebuilding_missing_settings_preserves_other_connections_and_rejects_stale_edits() {
+    use crate::provider_config::{CONFIG_CHANGED, view_for_plugin};
+
+    let config = Configuration::new();
+    config.write("keep-muse");
+    let id = "deepseek";
+    let fields = config_fields(id).unwrap();
+    let revision = || view_for_plugin(id, &fields).unwrap().revision.unwrap();
+    let batches = crate::probe_batches::LatestProbeBatches::default();
+    let save = |field: &str, token: &str, expected: &str| {
+        let values = HashMap::from([(field.into(), json!(token))]);
+        apply_config_change(&batches, id, &fields, ConfigChange::Save(values), expected)
+    };
+    save("platformToken", "old-platform", &revision()).unwrap();
+    let stale = revision();
+    std::fs::remove_file(&config.path).unwrap();
+    assert_eq!(save("apiKey", "stale", &stale).unwrap_err(), CONFIG_CHANGED);
+    assert!(!config.path.exists());
+
+    save("apiKey", "replacement", &revision()).unwrap();
+    let written: Value = serde_json::from_slice(&std::fs::read(&config.path).unwrap()).unwrap();
+    assert_eq!(written["providers"]["muse"]["accessToken"], "keep-muse");
+    assert_eq!(written["providers"][id], json!({"apiKey": "replacement"}));
+
+    // An existing empty file is authoritative, even if we still remember other connections.
+    std::fs::write(&config.path, r#"{"providers":{}}"#).unwrap();
+    save("apiKey", "after-reset", &revision()).unwrap();
+    let reset: Value = serde_json::from_slice(&std::fs::read(&config.path).unwrap()).unwrap();
+    assert_eq!(reset["providers"], json!({"deepseek": {"apiKey": "after-reset"}}));
+}
+
+#[test]
+#[serial_test::serial]
 fn failed_save_preserves_the_in_flight_refresh_until_a_successful_retry() {
     check_config_change(
         || {
@@ -371,7 +404,7 @@ fn final_publication_rejects_changed_credentials_expired_budget_and_preparation_
 #[serial_test::serial]
 fn go_key_replacement_requires_a_valid_quota_before_changing_storage() {
     let configuration = Configuration::new();
-    let original = r#"{"version":1,"providers":{"opencode-go":{"apiKey":"old-go"}}}"#;
+    let original = r#"{"version":1,"providers":{"opencode-go":{"apiKey":"old-go"},"muse":{"accessToken":"keep-muse"}}}"#;
     std::fs::write(&configuration.path, original).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let batches = crate::probe_batches::LatestProbeBatches::default();
@@ -404,6 +437,15 @@ fn go_key_replacement_requires_a_valid_quota_before_changing_storage() {
     let updated: Value = serde_json::from_slice(&std::fs::read(&configuration.path).unwrap()).unwrap();
     assert_eq!(updated["providers"]["opencode-go"]["apiKey"], "good-go");
     assert_eq!(save("good-go").unwrap_err(), "provider_config_changed");
+
+    std::fs::remove_file(&configuration.path).unwrap();
+    let fresh = crate::provider_config::view_for_plugin(id, &config_fields(id).unwrap())
+        .unwrap()
+        .revision
+        .unwrap();
+    save_go_key(&plugin, &path, "test", "good-go", &batches, &fresh).unwrap();
+    let rebuilt: Value = serde_json::from_slice(&std::fs::read(&configuration.path).unwrap()).unwrap();
+    assert_eq!(rebuilt["providers"], updated["providers"]);
 }
 
 #[test]

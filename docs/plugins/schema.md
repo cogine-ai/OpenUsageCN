@@ -182,6 +182,8 @@ Validation rules:
 
 If `providers.json` is damaged and cannot be read or parsed, OpenUsageCN keeps the last readable backup when one exists. If neither `providers.json` nor `providers.json.bak` can be recovered, saves are blocked until you rename or remove the damaged files so other providers' keys are not silently overwritten. Secret fields such as API keys are stored as plaintext in that local file, protected only by best-effort private file permissions (`0600` on macOS/Linux). Bundled plugins are copied into the app data plugin directory on startup and may overwrite plugin files, so user-provided config must not be stored inside `plugins/<id>/`.
 
+If the file goes missing while OpenUsageCN is running, saving a connection preserves the other connections still in memory. An existing file with an empty provider list stays authoritative.
+
 ## Output Shape Declaration
 
 Plugins must declare their output shape in `plugin.json`. This enables the UI to render

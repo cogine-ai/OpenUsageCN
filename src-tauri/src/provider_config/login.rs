@@ -127,7 +127,7 @@ fn save_login_values_at(
         .map_err(|_| "连接设置暂不可用，请重试。")?;
     let _file_guard = lock_config_file(&path)?;
     ensure_login_valid(valid_until)?;
-    let (mut config, original) = read(&path)?;
+    let (mut config, original) = persistence::read_for_write(path, Some(plugin))?;
     let old = config.providers.get(plugin).cloned().unwrap_or_default();
     if resolve_values(fields, &old) != *expected {
         return Err(CONFIG_CHANGED.into());
