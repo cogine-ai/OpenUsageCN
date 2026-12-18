@@ -36,7 +36,8 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
   useEffect(() => {
     mounted.current = true
     let cancelled = false
-    if (!initialView) {
+    if (!initialView || reload > 0) {
+      setError(null)
       setPhase("loading")
       getProviderConfig(pluginId).then((next) => {
         if (cancelled) return
@@ -52,6 +53,7 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
     if (phase !== "loading" && focusField) document.getElementById(`${pluginId}-${focusField}`)?.focus()
   }, [phase, pluginId, focusField])
 
+  const verifyFirst = pluginId === "opencode-go" && !!String(draft.apiKey ?? "").trim()
   const busy = !view || ["loading", "saving", "checking"].includes(phase)
   const selections = effectiveSelections(fields, draft, view)
   const visible = visibleConfigFields(fields, selections)
@@ -72,12 +74,25 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
     await onSaved(pluginId)
     if (mounted.current) setPhase("connected")
   }
+  // Never replay an edit against a different credential without showing it first.
+  const requireReload = () => {
+    setView(null)
+    setDraft({})
+    setPersisted(false)
+    setPhase("failed")
+    setError("连接设置已更改，请重新读取配置后再试。")
+  }
   /** Persists visible fields, retains other drafts, and then verifies the saved connection. */
   const save = async () => {
     setError(null); setPersisted(false); setPhase("saving")
     let saved = false
     try {
-      await saveProviderConfig(pluginId, Object.fromEntries(visible.map((field) => [field.id, draft[field.id] ?? ""])))
+      if (pluginId === "opencode-go" && !verifyFirst) {
+        await check()
+        return
+      }
+      const values = Object.fromEntries(visible.map((field) => [field.id, draft[field.id] ?? ""]))
+      await saveProviderConfig(pluginId, values, view?.revision)
       saved = true
       if (mounted.current) { setPersisted("saved"); setPhase("checking") }
       // Start verification immediately after persistence, even if the page closes.
@@ -93,15 +108,16 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
       if (mounted.current) setPhase("connected")
     } catch (err) {
       console.error("Failed to save or verify provider config:", err)
-      if (mounted.current) { setError(saved ? getPluginRecovery(String(err), pluginId).title : "保存失败，请重试。"); setPhase("failed") }
+      if (mounted.current && !saved && err === "provider_config_changed") return requireReload()
+      if (mounted.current) { setError(saved || (pluginId === "opencode-go" && !verifyFirst) ? getPluginRecovery(String(err), pluginId).title : verifyFirst ? "无法验证或保存新密钥，原连接未更改。请检查密钥、订阅和网络。" : "保存失败，请重试。"); setPhase("failed") }
     }
   }
   /** Deletes one saved credential and verifies the remaining connection sources. */
   const clear = async (fieldId: string) => {
-    setPhase("saving"); setError(null)
+    setPhase("saving"); setError(null); setPersisted(false)
     let deleted = false
     try {
-      await deleteProviderConfigField(pluginId, fieldId)
+      await deleteProviderConfigField(pluginId, fieldId, view?.revision)
       deleted = true
       if (mounted.current) { setPersisted("cleared"); setPhase("checking") }
       const [next, result] = await Promise.allSettled([getProviderConfig(pluginId), onSaved(pluginId)])
@@ -111,6 +127,7 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
       if (mounted.current) setPhase("connected")
     } catch (err) {
       console.error("Failed to clear provider config:", err)
+      if (mounted.current && !deleted && err === "provider_config_changed") return requireReload()
       if (mounted.current) { setError(deleted ? getPluginRecovery(String(err), pluginId).title : "无法清除凭据，请重试。"); setPhase("failed") }
     }
   }
@@ -124,6 +141,9 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
   }
 
   return <div className="space-y-5 pb-3">
+    {pluginId === "opencode-go" && <p className="text-xs leading-relaxed text-muted-foreground">{view?.values.apiKey?.type === "secret" && view.values.apiKey.configured
+      ? "正在使用已保存的 API Key。清除后将恢复使用本机登录。"
+      : "默认读取 OpenCode 本机登录。也可以单独添加 Go API Key。"}</p>}
     {phase === "loading" && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在读取连接</div>}
     {view?.environmentError && <p role="alert" className="text-xs text-destructive">{view.environmentError}</p>}
     {visible.map((field) => {
@@ -164,10 +184,10 @@ export function ProviderConfigFields({ pluginId, fields, initialView, focusField
     </div>}
     <div className="space-y-2 border-t pt-3">
       <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs">
-        {phase === "connected" ? <><CheckCircle2 className="size-4 text-green-600" />连接成功</> : phase === "checking" ? <><LoaderCircle className="size-4 animate-spin" />{persisted === "cleared" ? "已清除" : "已保存"} · 正在检查连接</> : error ? <span role="alert" className="text-destructive">{persisted ? `${persisted === "cleared" ? "已清除" : "已保存"} · ` : ""}{error}</span> : persisted ? "已保存 · 尚未检查连接" : null}
+        {phase === "connected" ? <><CheckCircle2 className="size-4 text-green-600" />连接成功</> : phase === "checking" ? <><LoaderCircle className="size-4 animate-spin" />{persisted ? (persisted === "cleared" ? "已清除 · " : "已保存 · ") : ""}正在检查连接</> : error ? <span role="alert" className="text-destructive">{persisted ? `${persisted === "cleared" ? "已清除" : "已保存"} · ` : ""}{error}</span> : persisted ? "已保存 · 尚未检查连接" : null}
       </div>
       {!view && phase === "failed" && <Button variant="outline" className="w-full" onClick={() => setReload((value) => value + 1)}>重新读取配置</Button>}
-      <Button className="h-10 w-full" disabled={busy || incomplete || invalidSelection || fields.length === 0} onClick={() => void save()}>{busy && <LoaderCircle className="size-4 animate-spin" />}{phase === "saving" ? "正在保存" : phase === "checking" ? "正在检查连接" : "保存并检查"}</Button>
+      <Button className="h-10 w-full" disabled={busy || incomplete || invalidSelection || fields.length === 0} onClick={() => void save()}>{busy && <LoaderCircle className="size-4 animate-spin" />}{phase === "saving" ? (verifyFirst ? "正在验证新密钥" : "正在保存") : phase === "checking" ? "正在检查连接" : verifyFirst ? "验证并保存" : pluginId === "opencode-go" ? "检查连接" : "保存并检查"}</Button>
       {persisted && phase === "failed" && <Button variant="outline" className="w-full" disabled={busy} onClick={() => void recheck()}><RefreshCw className="size-4" />重新检查已保存的连接</Button>}
     </div>
   </div>

@@ -51,6 +51,42 @@ fn read(path: &str, sql: &str, strict: bool, deadline: Instant) -> Result<String
     }
     Ok(String::from_utf8_lossy(&fallback.stdout).into_owned())
 }
+
+/// One bounded read for the preferred active integration. Never use immutable mode,
+/// which could miss a credential switch still in the write-ahead log.
+pub(crate) fn opencode_go_active_login(path: &Path) -> Result<Option<Vec<u8>>, &'static str> {
+    const FAILED: &str = "OpenCode Go login could not be verified.";
+    const SELECT: &str = "SELECT integration_id, CASE WHEN COUNT(*) = 1 THEN value END AS value
+        FROM credential WHERE active = 1 AND integration_id IN ('opencode-go', 'opencode')
+        GROUP BY integration_id ORDER BY CASE integration_id WHEN 'opencode-go' THEN 0 ELSE 1 END
+        LIMIT 1;";
+    let deadline = Instant::now() + Duration::from_millis(750);
+    let query = |sql: &str| {
+        let mut command = Command::new("sqlite3");
+        // No shell startup commands can run while validating a cached reading.
+        command.args(["-init", if cfg!(windows) { "NUL" } else { "/dev/null" }]);
+        command.args(sqlite_command(path.to_str().ok_or(FAILED)?, true).get_args());
+        crate::bounded_process::run(
+            &mut command,
+            Some(sql.as_bytes().to_vec()),
+            deadline,
+            256 * 1024,
+        )
+        .map_err(|_| FAILED)
+    };
+    let selected = query(SELECT)?;
+    if selected.status.success() {
+        return Ok(Some(selected.stdout));
+    }
+    // Only a confirmed missing table allows the legacy auth.json fallback.
+    let tables = query("SELECT name FROM sqlite_master WHERE type='table' AND name='credential';")?;
+    if tables.status.success() && tables.stdout.iter().all(u8::is_ascii_whitespace) {
+        Ok(None)
+    } else {
+        Err(FAILED)
+    }
+}
+
 pub(super) fn inject<'js>(
     ctx: &Ctx<'js>,
     host: &Object<'js>,

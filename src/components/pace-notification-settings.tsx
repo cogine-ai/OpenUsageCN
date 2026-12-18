@@ -15,11 +15,13 @@ type PaceNotificationSettingsProps = {
 
 const rows: Array<{
   key: keyof PaceNotificationSettings
+  group: "当前额度" | "使用预测"
   label: string
 }> = [
-  { key: "almostOut", label: "即将用尽" },
-  { key: "closeToLimit", label: "接近上限" },
-  { key: "runningOut", label: "预计提前用尽" },
+  { group: "当前额度", key: "almostOut", label: "即将用尽" },
+  { group: "当前额度", key: "unusedBeforeReset", label: "额度闲置提醒" },
+  { group: "使用预测", key: "closeToLimit", label: "接近上限" },
+  { group: "使用预测", key: "runningOut", label: "预计提前用尽" },
 ]
 
 /** Edits quota alert preferences independently from native notification permission. */
@@ -104,9 +106,9 @@ export function PaceNotificationSettingsSection({
         {(["当前额度", "使用预测"] as const).map((group) => (
           <fieldset key={group} className="min-w-0 space-y-1.5">
             <legend className="mb-1 text-[10px] font-medium text-muted-foreground">{group}</legend>
-            {rows.filter((row) => group === "当前额度" ? row.key === "almostOut" : row.key !== "almostOut").map((row) => (
+            {rows.filter((row) => row.group === group).map((row) => (
               <label key={row.key} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md bg-background p-2 text-sm select-none hover:bg-accent/50">
-                <Checkbox aria-label={row.label} checked={value[row.key]}
+                <Checkbox aria-label={row.label} checked={value[row.key] === true}
                   onCheckedChange={(checked) => void handleToggle(row.key, checked === true)} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs text-foreground">{row.label}</span>

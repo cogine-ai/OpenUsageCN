@@ -75,6 +75,12 @@ Commas, quotes, and line breaks in model names are escaped. Names that could be 
 spreadsheet formulas receive a visible `Text:` prefix followed by a space in the CSV; the cached
 result retains the original name. This avoids relying only on quote escaping when a spreadsheet saves the CSV again.
 
+## Local History on macOS
+
+Codex and Claude look for a local package runner only when you request a local estimate.
+They stop checking other runners as soon as one succeeds. The app keeps the same time limit
+and account checks, and never saves a second copy of your session logs.
+
 ## Server Reports
 
 Codex details groups its sources under **用量历史**. **官方统计** is selected initially; choose
@@ -83,6 +89,11 @@ Codex details groups its sources under **用量历史**. **官方统计** is sel
 the previous display and cancels or discards its pending result; returning requires a new load.
 Refreshing quota clears official reports, but leaves a currently displayed local estimate alone.
 Windows offers only official statistics. Source explanations are available under **数据来源**.
+
+In DeepSeek details, the API key reads balances only. Choose **连接 DeepSeek 开放平台** to use
+a platform session for both balances and history. **加载用量历史** reads the last 30 completed
+UTC days. Requests, tokens and costs have separate coverage. CNY and USD remain separate.
+Missing tool-call counts leave the reported model requests and tokens intact.
 
 OpenRouter and Ollama detail pages retain **Load Reports** independently of quota refresh.
 Reports use the current connection and are not added to local log estimates or Cursor caches.

@@ -11,7 +11,7 @@ async function setup(rows, directory = DIRECTORY, filename = "opencode.db") {
   }));
   const db = filename.startsWith("/") ? filename : directory + "/" + filename;
   ctx.host.fs.writeText(db, "fixture");
-  ctx.host.sqlite.query.mockImplementation((_path, sql) => sql.includes("sqlite_master")
+  ctx.host.sqlite.queryReadOnly.mockImplementation((_path, sql) => sql.includes("sqlite_master")
     ? '[{"name":"credential"}]' : JSON.stringify(rows));
   ctx.host.http.request.mockReturnValue({ status: 200, bodyText: JSON.stringify({ usage:
     Object.fromEntries(["rolling", "weekly", "monthly"].map(name => [name, {
@@ -30,9 +30,18 @@ describe("OpenCode Go Active Credentials", () => {
     const { ctx, plugin } = await setup([row(integration, { type: "key", key: "active-key" })]);
     plugin.probe(ctx);
     expect(ctx.host.http.request.mock.calls[0][0].headers.Authorization).toBe("Bearer active-key");
-    expect(ctx.host.sqlite.query.mock.calls[1][1]).toContain("WHERE active = 1");
+    expect(ctx.host.sqlite.queryReadOnly.mock.calls[1][1]).toContain("WHERE active = 1");
     expect(ctx.host.sqlite.exec).not.toHaveBeenCalled();
     expect(ctx.host.fs.writeText).not.toHaveBeenCalled();
+  });
+
+  it("never retries a locked login database with a reader that ignores the WAL", async () => {
+    const { ctx, plugin } = await setup([]);
+    ctx.host.sqlite.queryReadOnly.mockImplementation(() => { throw new Error("database locked"); });
+    expect(() => plugin.probe(ctx)).toThrow("credentials could not be read");
+    expect(ctx.host.sqlite.queryReadOnly).toHaveBeenCalledTimes(1);
+    expect(ctx.host.sqlite.query).not.toHaveBeenCalled();
+    expect(ctx.host.http.request).not.toHaveBeenCalled();
   });
 
   it("prefers Go when both integrations have active credentials", async () => {
@@ -41,7 +50,7 @@ describe("OpenCode Go Active Credentials", () => {
       row("opencode", { type: "key", key: "other-key" }),
     ]);
     plugin.probe(ctx);
-    expect(ctx.host.sqlite.query.mock.calls[1][1]).toContain("ORDER BY CASE integration_id WHEN 'opencode-go' THEN 0 ELSE 1 END LIMIT 2");
+    expect(ctx.host.sqlite.queryReadOnly.mock.calls[1][1]).toContain("ORDER BY CASE integration_id WHEN 'opencode-go' THEN 0 ELSE 1 END LIMIT 2");
     expect(ctx.host.http.request.mock.calls[0][0].headers.Authorization).toBe("Bearer go-key");
   });
 
@@ -93,14 +102,14 @@ describe("OpenCode Go Active Credentials", () => {
     const { ctx, plugin, db } = await setup([row("opencode", { type: "key", key: "custom-key" })], directory, dbName);
     ctx.host.env.get.mockImplementation(name => ({ XDG_DATA_HOME: dataHome, OPENCODE_DB: filename })[name]);
     plugin.probe(ctx);
-    expect(ctx.host.sqlite.query.mock.calls.map(([path]) => path)).toEqual([db, db]);
+    expect(ctx.host.sqlite.queryReadOnly.mock.calls.map(([path]) => path)).toEqual([db, db]);
   });
 
   it("does not revive legacy auth for an in-memory OpenCode database", async () => {
     const { ctx, plugin } = await setup([]);
     ctx.host.env.get.mockImplementation(name => name === "OPENCODE_DB" ? ":memory:" : null);
     expect(() => plugin.probe(ctx)).toThrow("not detected");
-    expect(ctx.host.sqlite.query).not.toHaveBeenCalled();
+    expect(ctx.host.sqlite.queryReadOnly).not.toHaveBeenCalled();
     expect(ctx.host.http.request).not.toHaveBeenCalled();
   });
 
@@ -113,7 +122,7 @@ describe("OpenCode Go Active Credentials", () => {
     expect(() => plugin.probe(ctx)).toThrow("credentials could not be read");
     expect(ctx.host.fs.existsStrict).toHaveBeenCalledWith(db);
     expect(readText).not.toHaveBeenCalled();
-    expect(ctx.host.sqlite.query).not.toHaveBeenCalled();
+    expect(ctx.host.sqlite.queryReadOnly).not.toHaveBeenCalled();
     expect(ctx.host.http.request).not.toHaveBeenCalled();
     expect(ctx.host.log.error).toHaveBeenCalledWith("OpenCode Go credential database metadata could not be read.");
     expect(JSON.stringify(ctx.host.log.error.mock.calls)).not.toContain("private-storage-path");
@@ -125,14 +134,14 @@ describe("OpenCode Go Active Credentials", () => {
     const readText = vi.spyOn(ctx.host.fs, "readText");
     plugin.probe(ctx);
     expect(readText).toHaveBeenCalledWith(DIRECTORY + "/auth.json");
-    expect(ctx.host.sqlite.query).not.toHaveBeenCalled();
+    expect(ctx.host.sqlite.queryReadOnly).not.toHaveBeenCalled();
     expect(ctx.host.http.request).toHaveBeenCalledTimes(1);
     expect(ctx.host.http.request.mock.calls[0][0].headers.Authorization).toBe("Bearer stale-legacy-key");
   });
 
   it("does not fall back after a modern database error", async () => {
     const { ctx, plugin } = await setup([]);
-    ctx.host.sqlite.query.mockImplementation(() => { throw new Error("private-storage-path"); });
+    ctx.host.sqlite.queryReadOnly.mockImplementation(() => { throw new Error("private-storage-path"); });
     expect(() => plugin.probe(ctx)).toThrow("credentials could not be read");
     expect(ctx.host.http.request).not.toHaveBeenCalled();
     expect(JSON.stringify(ctx.host.log.error.mock.calls)).not.toContain("private-storage-path");

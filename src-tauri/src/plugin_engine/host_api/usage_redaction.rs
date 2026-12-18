@@ -1,7 +1,7 @@
 pub(super) fn response_body(plugin: &str, path: &str, body: &str) -> Option<String> {
     // These private billing/auth payloads can contain identities and secondary model keys,
     // including fields unknown to the generic JSON scrubber. Never log partial bodies.
-    if matches!(plugin, "claude-platform" | "litellm" | "siliconflow" | "workbuddy" | "trae-cn" | "muse") {
+    if matches!(plugin, "deepseek" | "mimo" | "xai" | "opencode-go" | "claude-platform" | "litellm" | "siliconflow" | "workbuddy" | "trae-cn" | "muse") {
         return Some("[REDACTED PROVIDER BILLING RESPONSE]".into());
     }
     let endpoint = path.split('?').next().unwrap_or(path);
@@ -9,6 +9,9 @@ pub(super) fn response_body(plugin: &str, path: &str, body: &str) -> Option<Stri
         return Some("[REDACTED PROVIDER AUTH RESPONSE]".into());
     }
     let private_usage = match plugin {
+        "copilot" => endpoint == "https://api.github.com/copilot_internal/user",
+        "kimi" => endpoint == "https://api.kimi.com/coding/v1/usages",
+        "codex" => endpoint == "https://chatgpt.com/backend-api/wham/usage",
         "cursor" => endpoint.ends_with("/api/usage-summary")
             || endpoint.ends_with("/api/dashboard/v2/usage-status")
             || endpoint == "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance",
@@ -92,6 +95,9 @@ mod tests {
     #[test]
     fn improved_provider_responses_hide_new_identity_and_coupon_fields_even_when_malformed() {
         for (provider, url) in [
+            ("copilot", "https://api.github.com/copilot_internal/user"),
+            ("kimi", "https://api.kimi.com/coding/v1/usages"),
+            ("codex", "https://chatgpt.com/backend-api/wham/usage"),
             ("cursor", "https://cursor.com/api/usage-summary"),
             ("cursor", "https://cursor.com/api/dashboard/v2/usage-status?scope=user"),
             ("cursor", "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance"),
@@ -164,6 +170,13 @@ mod tests {
         }
     }
     #[test]
+    fn mimo_token_plan_keys_are_hidden_in_plugin_logs() {
+        let key = "tp-synthetic-private-test-1234";
+        assert!(!super::super::redact_log_message(key).contains(key));
+        assert!(!super::super::redact_body(key).contains(key));
+    }
+
+    #[test]
     fn new_provider_request_identifiers_are_not_logged() {
         let logged = redact_url("https://platform.claude.com/api/organizations/private-org/prepaid/credits");
         assert!(!logged.contains("private-org"));
@@ -175,7 +188,7 @@ mod tests {
     }
     #[test]
     fn new_billing_providers_suppress_every_response_including_malformed_identity_data() {
-        for provider in ["claude-platform", "litellm", "siliconflow", "workbuddy", "trae-cn", "muse"] {
+        for provider in ["deepseek", "mimo", "xai", "opencode-go", "claude-platform", "litellm", "siliconflow", "workbuddy", "trae-cn", "muse"] {
             for body in [r#"{"UserEmail":"private@example.invalid","Result":{"Token":"secret-device"},"api_key":"secret-model"}"#, "broken secret-model private@example.invalid"] {
                 assert_eq!(redact_plugin_http_response_body(provider, "https://example.invalid/private", body), "[REDACTED PROVIDER BILLING RESPONSE]");
             }

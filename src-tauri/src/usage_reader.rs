@@ -21,12 +21,13 @@ pub(crate) struct LimitsRead {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum LimitsReadError {
     UnknownProvider(String),
+    AntigravityDisabled,
     NoDataDirectory,
     NoProviderPlugins,
 }
 
 pub(crate) enum PendingUsageProbe {
-    Configured(crate::configured_providers::Probe),
+    Configured(Result<PluginOutput, String>),
     Unscoped {
         output: PluginOutput,
         started_at: time::OffsetDateTime,
@@ -68,6 +69,9 @@ pub(crate) fn read_limits_once(
         Some(provider_id) => {
             if !known_provider_ids.iter().any(|known| known == provider_id) {
                 return Err(LimitsReadError::UnknownProvider(provider_id.to_string()));
+            }
+            if provider_id == crate::manual_usage::ANTIGRAVITY && !crate::manual_usage::enabled() {
+                return Err(LimitsReadError::AntigravityDisabled);
             }
             vec![provider_id.to_string()]
         }
@@ -125,12 +129,11 @@ pub(crate) fn read_limits_once(
     let now = time::OffsetDateTime::now_utc();
     let refresh_ids: Vec<String> = selected_ids
         .iter()
-        .filter(|provider_id| {
-            force
-                || local_http_api::cache::snapshot_for_provider(provider_id)
-                    .map(|snapshot| local_http_api::limits::snapshot_is_stale(&snapshot, now))
-                    .unwrap_or(true)
-        })
+        .filter(|id| crate::manual_usage::should_refresh(id, provider_id, force, || {
+            local_http_api::cache::snapshot_for_provider(id)
+                .map(|snapshot| local_http_api::limits::snapshot_is_stale(&snapshot, now))
+                .unwrap_or(true)
+        }))
         .cloned()
         .collect();
     let selected_plugins: Vec<LoadedPlugin> = refresh_ids
@@ -147,9 +150,7 @@ pub(crate) fn read_limits_once(
     let mut refresh_failed = worker_failed;
     for (provider_id, pending) in results {
         let published = match pending {
-            PendingUsageProbe::Configured(probe) => probe.publish(|output, started_at| {
-                publish_cli_probe(&provider_id, output, started_at); Ok(output.clone())
-            }),
+            PendingUsageProbe::Configured(result) => result,
             PendingUsageProbe::Unscoped { output, started_at } => {
                 publish_cli_probe(&provider_id, &output, started_at);
                 Ok(output)
@@ -236,7 +237,16 @@ fn run_probes(
                 let probe_started_at = time::OffsetDateTime::now_utc();
                 let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     if crate::configured_providers::supports(&provider_id) {
-                        return PendingUsageProbe::Configured(crate::configured_providers::Probe::run(&plugin, &app_data_dir, &app_version));
+                        // The deadline covers this provider's source check and cache write.
+                        // Waiting for the rest of the batch here can expire a finished read.
+                        let probe = crate::configured_providers::Probe::run(
+                            &plugin, &app_data_dir, &app_version,
+                        );
+                        let result = probe.publish(|output, started_at| {
+                            publish_cli_probe(&provider_id, output, started_at);
+                            Ok(())
+                        });
+                        return PendingUsageProbe::Configured(result.map(|_| probe.output));
                     }
                     if provider_id == "ollama" {
                         return prepare_ollama_probe(&plugin, &app_data_dir, &app_version, probe_started_at);
@@ -408,6 +418,10 @@ fn is_packaged_resource_dir(path: &Path) -> bool {
             .and_then(|name| name.to_str())
             == Some("Contents")
 }
+
+#[cfg(test)]
+#[path = "usage_reader/batch_tests.rs"]
+mod batch_tests;
 
 #[cfg(test)]
 #[path = "usage_reader/ollama_publication_tests.rs"]

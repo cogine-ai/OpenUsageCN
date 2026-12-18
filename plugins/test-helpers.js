@@ -115,6 +115,7 @@ export const makeCtx = () => {
       },
       sqlite: {
         query: vi.fn(() => "[]"),
+        queryReadOnly: vi.fn(() => "[]"),
         exec: vi.fn(),
       },
       http: {

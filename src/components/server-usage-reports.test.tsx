@@ -65,3 +65,24 @@ describe("Server Reports", () => {
     expect(screen.getByRole("button", { name: /30D Daily Requests \(UTC\)：共 31 天，30 天未报告/ })).toBeInTheDocument()
   })
 })
+
+it("uses separate DeepSeek cost and request coverage, including genuine zeros", async () => {
+  tauri.invoke.mockReset().mockImplementation((_, args) => Promise.resolve({
+    ...args, scopeKey: "b".repeat(64), fetchedAt: "2026-11-04T00:00:00Z",
+    lines: ["Daily Requests", "Daily Spend (CNY)", "Daily Tokens", "Daily Spend (USD)"].map(label =>
+      ({type: "barChart", label, points: [{label: "2026-11-03", value: 0}]})),
+    reports: ["tokens", "cost-cny", "requests", "cost-usd"].map((id, index) => ({
+      id, label: id, status: "partial", coverage: {
+        fromDate: "2026-11-01", toDate: "2026-11-0" + (index + 3), timeZone: "UTC",
+        reportedDates: ["2026-11-03"], missingDates: [],
+      },
+    })),
+  }))
+  render(<ServerUsageReports providerId="deepseek" />)
+  expect(tauri.invoke).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", {name:"加载用量历史"}))
+  expect(await screen.findByRole("button", {name:/Daily Requests：共 5 天，4 天未报告/})).toBeVisible()
+  expect(screen.getByRole("button", {name:/Daily Tokens：共 3 天，2 天未报告/})).toBeVisible()
+  expect(screen.getByRole("button", {name:/Daily Spend \(CNY\)：共 4 天，3 天未报告/})).toBeVisible()
+  expect(screen.getByRole("button", {name:/Daily Spend \(USD\)：共 6 天，5 天未报告/})).toBeVisible()
+})

@@ -8,6 +8,7 @@ fn config_fields(value: serde_json::Value) -> Vec<PluginConfigField> {
 fn empty_view() -> ProviderConfigView {
     ProviderConfigView {
         values: HashMap::new(),
+        revision: None,
         environment: HashMap::new(),
         environment_error: None,
         environment_unresolved: vec![],

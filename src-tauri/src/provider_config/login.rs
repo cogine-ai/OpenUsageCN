@@ -1,13 +1,20 @@
 use super::*;
 use std::io::Write;
 
+#[path = "opencode_go.rs"]
+mod opencode_go;
+
+#[cfg(test)]
+#[path = "opencode_go_tests.rs"]
+mod opencode_go_tests;
+
 pub(crate) fn configuration_fingerprint(plugin: &str) -> Result<String, String> {
     if plugin == "kiro" {
         return Ok(crate::kiro_sources::snapshot()?.fingerprint);
     }
     let fields = crate::configured_providers::config_fields(plugin)?;
     let values = resolved_values_from_disk(plugin, &fields)?;
-    let names = crate::configured_providers::required_environment(&fields, &values);
+    let names = crate::configured_providers::required_environment(plugin, &fields, &values);
     let environment = host_api::resolve_env_values_before(
         &names,
         std::time::Instant::now() + std::time::Duration::from_secs(5),
@@ -23,14 +30,27 @@ fn fingerprint_at(
     environment: &HashMap<String, Option<String>>,
 ) -> Result<String, String> {
     let (config, _) = read(path)?;
-    let values: std::collections::BTreeMap<_, _> = config
-        .providers
-        .get(plugin)
+    let provider = config.providers.get(plugin);
+    let values: std::collections::BTreeMap<_, _> = provider
         .into_iter()
         .flat_map(|values| values.iter())
         .collect();
-    let environment: std::collections::BTreeMap<_, _> = environment.iter().collect();
-    let bytes = serde_json::to_vec(&(values, environment)).map_err(|_| "无法确认连接设置。")?;
+    let sorted: std::collections::BTreeMap<_, _> = environment.iter().collect();
+    let manual_key = provider
+        .and_then(|p| p.get("apiKey"))
+        .and_then(Value::as_str)
+        .is_some_and(|key| !key.trim().is_empty());
+    let bytes = if plugin == "opencode-go" && !manual_key {
+        #[cfg(not(test))]
+        let home = dirs::home_dir();
+        #[cfg(test)]
+        let home = path.parent().map(Path::to_owned);
+        let identity = opencode_go::identity(environment, home.as_deref())?;
+        serde_json::to_vec(&(values, sorted, identity))
+    } else {
+        serde_json::to_vec(&(values, sorted))
+    }
+    .map_err(|_| "无法确认连接设置。")?;
     Ok(crate::safe_file::sha256_hex(&bytes))
 }
 
@@ -73,14 +93,13 @@ pub(crate) fn with_configuration_guard<T>(
     commit()
 }
 
-/// A device grant can replace only the exact connection from which it was started.
+/// Verified credentials can replace only the exact connection from which it was started.
 pub(crate) fn save_login_values(
     plugin: &str,
     fields: &[PluginConfigField],
     expected: &HashMap<String, Value>,
     input: HashMap<String, Value>,
     valid_until: std::time::Instant,
-    before_commit: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     save_login_values_at(
         &config_path()?,
@@ -89,7 +108,8 @@ pub(crate) fn save_login_values(
         expected,
         input,
         valid_until,
-        before_commit,
+        #[cfg(test)]
+        || Ok(()),
     )
 }
 
@@ -100,23 +120,23 @@ fn save_login_values_at(
     expected: &HashMap<String, Value>,
     input: HashMap<String, Value>,
     valid_until: std::time::Instant,
-    before_commit: impl FnOnce() -> Result<(), String>,
+    #[cfg(test)] before_commit: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     let _guard = save_lock()
         .lock()
         .map_err(|_| "连接设置暂不可用，请重试。")?;
     let _file_guard = lock_config_file(&path)?;
     ensure_login_valid(valid_until)?;
-    let (mut config, original) = read(&path)?;
+    let (mut config, original) = persistence::read_for_write(path, Some(plugin))?;
     let old = config.providers.get(plugin).cloned().unwrap_or_default();
     if resolve_values(fields, &old) != *expected {
-        return Err("连接已更改，请重新授权。".into());
+        return Err(CONFIG_CHANGED.into());
     }
     let values = merge_values(fields, old, input)?;
     register_secret_values(fields, &values);
     config.providers.insert(plugin.into(), values);
     let json = serde_json::to_string_pretty(&config).map_err(|_| "无法保存登录设置。")?;
-    ensure_login_valid(valid_until)?;
+    #[cfg(test)]
     before_commit()?;
     ensure_login_valid(valid_until)?;
     let saved = if let Some(bytes) = original {
@@ -128,26 +148,27 @@ fn save_login_values_at(
         )
         .map_err(|_| "无法保存登录设置，授权可能已过期，请重新连接。")?
     } else {
-        create_if_missing(&path, json.as_bytes(), valid_until)?
+        create_if_missing(&path, json.as_bytes(), Some(valid_until))?
     };
     if !saved {
-        return Err("连接设置已被其他操作修改，请重新授权。".into());
+        return Err(CONFIG_CHANGED.into());
     }
     *store().lock().map_err(|_| "连接设置暂不可用，请重试。")? = config;
     LOAD_DEGRADED.store(false, Ordering::Release);
+    crate::configured_providers::clear_snapshot(plugin);
     Ok(())
 }
 
 fn ensure_login_valid(valid_until: std::time::Instant) -> Result<(), String> {
     if std::time::Instant::now() >= valid_until {
-        log::warn!("Muse authorization expired during conditional persistence");
-        Err("Muse Code 授权已过期，请重新连接。".into())
+        log::warn!("Connection verification expired during conditional persistence");
+        Err("连接验证已过期，请重新连接。".into())
     } else {
         Ok(())
     }
 }
 
-fn read(path: &Path) -> Result<(ProviderConfigFile, Option<Vec<u8>>), String> {
+pub(super) fn read(path: &Path) -> Result<(ProviderConfigFile, Option<Vec<u8>>), String> {
     match std::fs::read(path) {
         Ok(bytes) => {
             let config =
@@ -160,10 +181,10 @@ fn read(path: &Path) -> Result<(ProviderConfigFile, Option<Vec<u8>>), String> {
 }
 
 // A hard link installs a fully written private file without replacing a concurrently created file.
-fn create_if_missing(
+pub(super) fn create_if_missing(
     path: &Path,
     bytes: &[u8],
-    valid_until: std::time::Instant,
+    valid_until: Option<std::time::Instant>,
 ) -> Result<bool, String> {
     let parent = path.parent().ok_or("无法定位连接设置。")?;
     std::fs::create_dir_all(parent).map_err(|_| "无法创建连接设置目录。")?;
@@ -181,15 +202,20 @@ fn create_if_missing(
             .and_then(|_| file.sync_all())
             .map_err(|_| "无法写入登录设置。")?;
         drop(file);
-        ensure_login_valid(valid_until)?;
+        if let Some(deadline) = valid_until {
+            ensure_login_valid(deadline)?;
+        }
         match std::fs::hard_link(&temporary, path) {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
             Err(_) => Err("无法保存登录设置。".into()),
         }
     })();
-    if temporary.exists() {
-        std::fs::remove_file(&temporary).map_err(|_| "无法清理登录临时文件。")?;
+    if let Err(error) = std::fs::remove_file(&temporary) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            // A published credential must still invalidate the previous connection.
+            log::error!("Failed to clean up staged login settings: {error}");
+        }
     }
     result
 }
@@ -204,13 +230,13 @@ mod tests {
         assert!(create_if_missing(
             &path,
             b"original",
-            std::time::Instant::now() + std::time::Duration::from_secs(10)
+            Some(std::time::Instant::now() + std::time::Duration::from_secs(10))
         )
         .unwrap());
         assert!(!create_if_missing(
             &path,
             b"replacement",
-            std::time::Instant::now() + std::time::Duration::from_secs(10)
+            Some(std::time::Instant::now() + std::time::Duration::from_secs(10))
         )
         .unwrap());
         assert_eq!(std::fs::read(&path).unwrap(), b"original");
@@ -272,6 +298,14 @@ mod tests {
     fn login_only_replaces_unchanged_muse_and_preserves_fresh_unrelated_credentials() {
         let previous = store().lock().unwrap().clone();
         let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().to_owned();
+        crate::local_http_api::cache::init_with_catalog(
+            &cache,
+            &cache,
+            vec!["muse".into()],
+            vec![],
+            "test".into(),
+        );
         let path = dir.path().join("providers.json");
         let old = serde_json::json!({"providers":{"muse":{"accessToken":"dca:old"},"cursor":{"encrypted":"cursor-safe-storage:v1:untouched"}}});
         std::fs::write(&path, old.to_string()).unwrap();
@@ -329,7 +363,7 @@ mod tests {
     }
     #[test]
     #[serial_test::serial]
-    fn expiry_during_cache_work_preserves_existing_credentials() {
+    fn expiry_during_staging_preserves_existing_credentials() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("providers.json");
         let original = r#"{"providers":{"muse":{"accessToken":"dca:old"},"cursor":{"encrypted":"untouched"}}}"#;

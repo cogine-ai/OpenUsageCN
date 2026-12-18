@@ -64,6 +64,24 @@ fn configuration_fingerprint(values: HashMap<String, serde_json::Value>) -> Resu
     Ok(digest)
 }
 
+/// The displayed balance and its history must have the same source, even after an external edit.
+fn with_deepseek_source<T>(
+    mut read: impl FnMut() -> Result<HashMap<String, serde_json::Value>, String>,
+    balance_is_current: impl Fn() -> bool,
+    work: impl FnOnce(&HashMap<String, serde_json::Value>) -> Result<T, String>,
+) -> Result<T, String> {
+    let changed = || "DeepSeek 连接已变化，请刷新余额后重新加载历史。".to_string();
+    let current = read()?;
+    if !balance_is_current() {
+        return Err(changed());
+    }
+    let result = work(&current);
+    if read()? != current || !balance_is_current() {
+        return Err(changed());
+    }
+    result
+}
+
 fn with_configuration_guard<T>(
     expected: &str,
     read_current: impl Fn() -> HashMap<String, serde_json::Value>,
@@ -144,7 +162,9 @@ fn validate_connection_selector(
     connection_id: Option<&str>,
     use_legacy: bool,
 ) -> Result<(), String> {
-    let error = if use_legacy && connection_id.is_some() {
+    let error = if !matches!(provider_id, "codex" | "deepseek" | "ollama" | "openrouter") {
+        Some("Server reports are unavailable for this provider.")
+    } else if use_legacy && connection_id.is_some() {
         Some("Choose either the original connection or a named account for reports.")
     } else if provider_id != "ollama" && (use_legacy || connection_id.is_some()) {
         Some("Account reports are unavailable for this provider.")
@@ -167,9 +187,6 @@ pub(crate) async fn refresh_provider_reports(
     state: tauri::State<'_, Mutex<AppState>>,
     reports: tauri::State<'_, ProviderReportsState>,
 ) -> Result<ProviderReportsSnapshot, String> {
-    if !matches!(provider_id.as_str(), "codex" | "ollama" | "openrouter") {
-        return Err("Server reports are unavailable for this provider.".to_string());
-    }
     let use_legacy = use_legacy.unwrap_or(false);
     validate_connection_selector(&provider_id, connection_id.as_deref(), use_legacy)?;
     // Start the overall budget before setup or waiting for a blocking worker.
@@ -207,6 +224,15 @@ pub(crate) async fn refresh_provider_reports(
         }
         if Instant::now() >= deadline {
             return Err("Server reports timed out. Try again.".to_string());
+        }
+        if plugin.manifest.id == "deepseek" {
+            return with_deepseek_source(
+                || crate::provider_config::resolved_values_from_disk("deepseek", &config_fields),
+                || crate::local_http_api::cache::snapshot_for_provider("deepseek").is_some(),
+                |values| runtime::run_reports_with_configuration(
+                    &plugin, &app_data_dir, &app_version, deadline, worker_cancelled, Some(values),
+                ),
+            );
         }
         let ollama_connection = if plugin.manifest.id == "ollama" {
             Some(if use_legacy {
@@ -311,6 +337,9 @@ pub(crate) fn cancel_provider_reports(
 }
 
 #[cfg(test)]
+mod deepseek_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -327,10 +356,18 @@ mod tests {
 
     #[test]
     fn other_provider_reports_reject_ollama_selectors() {
-        for provider in ["codex", "openrouter"] {
+        for provider in ["codex", "deepseek", "openrouter"] {
             assert!(validate_connection_selector(provider, None, false).is_ok());
             assert!(validate_connection_selector(provider, None, true).is_err());
             assert!(validate_connection_selector(provider, Some("work"), false).is_err());
+        }
+    }
+
+    #[test]
+    fn only_report_providers_accept_a_default_connection() {
+        assert!(validate_connection_selector("deepseek", None, false).is_ok());
+        for provider in ["", "claude", "DeepSeek", "deepseek-api"] {
+            assert!(validate_connection_selector(provider, None, false).is_err());
         }
     }
 

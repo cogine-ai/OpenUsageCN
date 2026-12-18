@@ -25,7 +25,8 @@ describe("useProbeState", () => {
   it("clears the previous account projection synchronously for a transition", () => {
     vi.useFakeTimers()
     vi.setSystemTime(123_000)
-    const { result } = renderHook(() => useProbeState({}))
+    const onProbeResult = vi.fn()
+    const { result } = renderHook(() => useProbeState({ onProbeResult }))
 
     act(() => {
       result.current.handleProbeResult(
@@ -40,11 +41,13 @@ describe("useProbeState", () => {
     })
 
     let transitionState = result.current.pluginStatesRef.current.codex
+    onProbeResult.mockClear()
     act(() => {
       result.current.setAccountTransitionForPlugins(["codex"])
       transitionState = result.current.pluginStatesRef.current.codex
     })
 
+    expect(onProbeResult).toHaveBeenCalledOnce()
     expect(transitionState).toMatchObject({
       data: null,
       loading: true,

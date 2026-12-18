@@ -1,4 +1,5 @@
 use super::CancellationToken;
+use super::claude_usage::{ClaudeWeeklyUsage, decode_usage};
 use super::roster::SecretValue;
 use serde::Deserialize;
 use std::io::Read;
@@ -61,6 +62,35 @@ pub(crate) trait ClaudeAccountTransport: Send + Sync {
         timeout: Duration,
         cancellation: &CancellationToken,
     ) -> Result<ClaudeAccountEvidence, ClaudeAccountTransportError>;
+
+    fn fetch_usage(
+        &self,
+        _cookie_header: &str,
+        _organization: uuid::Uuid,
+        _timeout: Duration,
+        _cancellation: &CancellationToken,
+    ) -> Result<ClaudeUsageEvidence, ClaudeAccountTransportError> {
+        Err(ClaudeAccountTransportError::InvalidResponse)
+    }
+}
+
+pub(crate) struct ClaudeUsageEvidence {
+    pub(crate) weekly: Option<ClaudeWeeklyUsage>,
+    pub(super) rotated_cookie_header: Option<SecretValue>,
+}
+
+impl ClaudeUsageEvidence {
+    pub(crate) fn decode(
+        body: &[u8],
+        rotated_cookie_header: Option<String>,
+    ) -> Result<Self, ClaudeAccountTransportError> {
+        let rotated_cookie_header = rotated_cookie_header.map(SecretValue::new);
+        let weekly = decode_usage(body)?;
+        Ok(Self {
+            weekly,
+            rotated_cookie_header,
+        })
+    }
 }
 
 pub(super) struct FixedClaudeAccountTransport;
@@ -72,6 +102,41 @@ impl ClaudeAccountTransport for FixedClaudeAccountTransport {
         timeout: Duration,
         cancellation: &CancellationToken,
     ) -> Result<ClaudeAccountEvidence, ClaudeAccountTransportError> {
+        Self::fetch(
+            CLAUDE_ACCOUNT_URL,
+            cookie_header,
+            timeout,
+            cancellation,
+            decode_body,
+        )
+    }
+
+    fn fetch_usage(
+        &self,
+        cookie_header: &str,
+        organization: uuid::Uuid,
+        timeout: Duration,
+        cancellation: &CancellationToken,
+    ) -> Result<ClaudeUsageEvidence, ClaudeAccountTransportError> {
+        let url = format!("{CLAUDE_ORIGIN}/api/organizations/{organization}/usage");
+        Self::fetch(
+            &url,
+            cookie_header,
+            timeout,
+            cancellation,
+            ClaudeUsageEvidence::decode,
+        )
+    }
+}
+
+impl FixedClaudeAccountTransport {
+    fn fetch<T>(
+        url: &str,
+        cookie_header: &str,
+        timeout: Duration,
+        cancellation: &CancellationToken,
+        decode: impl FnOnce(&[u8], Option<String>) -> Result<T, ClaudeAccountTransportError>,
+    ) -> Result<T, ClaudeAccountTransportError> {
         if cancellation.is_cancelled() {
             return Err(ClaudeAccountTransportError::Cancelled);
         }
@@ -82,7 +147,7 @@ impl ClaudeAccountTransport for FixedClaudeAccountTransport {
             .build()
             .map_err(|_| ClaudeAccountTransportError::Network)?;
         let response = client
-            .get(CLAUDE_ACCOUNT_URL)
+            .get(url)
             .header(reqwest::header::ORIGIN, CLAUDE_ORIGIN)
             .header(reqwest::header::ACCEPT, "application/json")
             .header(reqwest::header::COOKIE, cookie_header)
@@ -110,7 +175,12 @@ impl ClaudeAccountTransport for FixedClaudeAccountTransport {
             zero_optional_string(&mut rotated_cookie_header);
             return Err(ClaudeAccountTransportError::Network);
         }
-        let decoded = decode_body(&body, rotated_cookie_header);
+        if body.len() > MAX_CLAUDE_ACCOUNT_BODY {
+            body.fill(0);
+            zero_optional_string(&mut rotated_cookie_header);
+            return Err(ClaudeAccountTransportError::InvalidResponse);
+        }
+        let decoded = decode(&body, rotated_cookie_header);
         body.fill(0);
         if cancellation.is_cancelled() {
             return Err(ClaudeAccountTransportError::Cancelled);

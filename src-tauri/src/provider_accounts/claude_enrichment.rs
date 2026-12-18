@@ -9,6 +9,9 @@ use crate::browser_sessions::{
 use crate::plugin_engine::runtime::PluginOutput;
 use std::sync::Arc;
 
+#[path = "claude_products.rs"]
+mod products;
+
 pub(super) struct ClaudeEnrichmentLease {
     connection_id: String,
     connection_key: String,
@@ -20,6 +23,7 @@ pub(super) struct ClaudeEnrichmentLease {
 pub(super) struct ClaudeEnrichmentResult {
     pub(super) lease: Option<ClaudeEnrichmentLease>,
     pub(super) warning: Option<ProviderEnrichmentWarning>,
+    products: Option<products::PendingProducts>,
 }
 
 struct ClaudeBrowserBinding {
@@ -28,6 +32,8 @@ struct ClaudeBrowserBinding {
     connection_key: String,
     browser: Browser,
     session_ref: Option<String>,
+    attachment_revision: u64,
+    available: bool,
 }
 
 impl ProviderAccounts {
@@ -115,6 +121,7 @@ impl ProviderAccounts {
                 credential_generation: generation,
             }),
             warning: None,
+            products: None,
         }
     }
 
@@ -325,6 +332,8 @@ impl ProviderAccounts {
             connection_key: connection.connection_key.clone(),
             browser: browser_for_kind(connection.kind)?,
             session_ref: connection.session_ref.clone(),
+            attachment_revision: connection.attachment_revision,
+            available: connection.available,
         })
     }
 
@@ -414,6 +423,7 @@ fn warning_code(warning: ClaudeTeamWarningCode) -> &'static str {
 fn enrichment_warning(code: &str) -> ClaudeEnrichmentResult {
     ClaudeEnrichmentResult {
         lease: None,
+        products: None,
         warning: Some(ProviderEnrichmentWarning {
             code: code.to_string(),
             message: warning_message(code).to_string(),

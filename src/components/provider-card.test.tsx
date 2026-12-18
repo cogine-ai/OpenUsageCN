@@ -327,3 +327,27 @@ describe("ProviderCard", () => {
   })
 
 })
+
+it("offers a deliberate first Antigravity read and shows the last read time afterward", async () => {
+  const onRetry = vi.fn()
+  const props = {providerId: "antigravity-cli", name: "Antigravity", displayMode: "left" as const, onRetry}
+  const {rerender} = render(<ProviderCard {...props} />)
+  expect(onRetry).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole("button", {name: "读取 Antigravity 额度"}))
+  expect(onRetry).toHaveBeenCalledTimes(1)
+  const time = Date.parse("2026-12-01T01:23:45Z")
+  rerender(<ProviderCard {...props} lastUpdatedAt={time} />)
+  expect(screen.getByText(/上次读取/).querySelector("time")).toHaveAttribute("datetime", new Date(time).toISOString())
+})
+
+it("does not extrapolate a cached Antigravity snapshot after the freshness period", () => {
+  const now = Date.now()
+  render(<ProviderCard providerId="antigravity-cli" name="Antigravity" displayMode="left"
+    lastUpdatedAt={now - 600000} lines={[{
+      type: "progress", label: "Gemini 5h", used: 25, limit: 100, format: {kind: "percent"},
+      resetsAt: new Date(now + 3 * 3_600_000).toISOString(), periodDurationMs: 5 * 3_600_000,
+    }]} />)
+  expect(screen.getByText("剩余 75%")).toBeVisible()
+  expect(screen.getByText("上次数据 · 暂无预测")).toBeVisible()
+  expect(screen.queryByText(/重置时预计剩余/)).toBeNull()
+})

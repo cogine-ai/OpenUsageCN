@@ -68,6 +68,10 @@ These settings apply to the original connection. The existing **Cookie** source 
 Select **API Key** explicitly to use the JSON endpoints and server reports. New named connections
 always use their own API Key. A failed request never switches to another source or account.
 
+If another process changes the original connection while its settings are open, the app stops
+before saving or clearing a Cookie or API Key. Choose **重新读取配置** and check the current
+source and credential before trying again.
+
 ### Cookie
 
 1. Sign in at [Ollama settings](https://ollama.com/settings).

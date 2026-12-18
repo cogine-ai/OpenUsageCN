@@ -112,7 +112,7 @@ Validation rules:
 
 ### Status Page (Optional)
 
-`statusPage` enables a lightweight outage notice for providers that publish an Atlassian Statuspage v2 status endpoint. Every five minutes, the app checks it through the Tauri backend. Healthy providers do not add anything to the UI. If a later check cannot reach the status service, the last successful result remains visible instead of guessing that the provider is healthy or unavailable.
+`statusPage` enables a lightweight outage notice for providers that publish an Atlassian Statuspage v2 status endpoint. The app checks it every five minutes while the panel is visible. Reopening the panel shows the latest result immediately and only requests a new one if the result is missing or overdue. Healthy providers do not add anything to the UI. If a later check cannot reach the status service, the last successful result remains visible instead of guessing that the provider is healthy or unavailable.
 
 | Field    | Type   | Required | Description |
 |----------|--------|----------|-------------|
@@ -181,6 +181,8 @@ Validation rules:
 - If a saved select value is no longer valid after a plugin update, OpenUsageCN falls back to the field default or the first option.
 
 If `providers.json` is damaged and cannot be read or parsed, OpenUsageCN keeps the last readable backup when one exists. If neither `providers.json` nor `providers.json.bak` can be recovered, saves are blocked until you rename or remove the damaged files so other providers' keys are not silently overwritten. Secret fields such as API keys are stored as plaintext in that local file, protected only by best-effort private file permissions (`0600` on macOS/Linux). Bundled plugins are copied into the app data plugin directory on startup and may overwrite plugin files, so user-provided config must not be stored inside `plugins/<id>/`.
+
+If the file goes missing while OpenUsageCN is running, saving a connection preserves the other connections still in memory. An existing file with an empty provider list stays authoritative.
 
 ## Output Shape Declaration
 

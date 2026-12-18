@@ -71,8 +71,9 @@ OpenUsageCN floors the remaining credit balance to a whole number and displays i
 equivalent at `$0.04` per credit. For example, `820.6969075` renders as
 `$32.80 · 820 点数`. The credit balance is unbounded; the API does not provide a maximum.
 
-The plan identifiers `prolite`, `pro_lite`, and `pro-lite` are displayed as `Pro 5x`. Matching
-ignores surrounding whitespace and letter case.
+A plan reported as `pro` displays as **Pro**, and `prolite`, `pro_lite` and `pro-lite` display as
+**Pro Lite**. Explicit labels such as **Pro 100** and **Pro 10x** are kept. The app does not
+guess a quota multiplier from the plan name.
 
 The Codex quota card uses short Chinese labels: `5小时`, `每周`, `代码审查`, `手动重置`, and `点数`.
 `5小时` is shown only when an 18000-second window is
@@ -123,7 +124,7 @@ Opening the page, switching sources, or refreshing quota does not launch the loc
 Switching to **官方统计** clears the displayed estimate; returning requires a new explicit load.
 Refreshing quota while viewing an estimate leaves it visible.
 
-History reads the current `CODEX_HOME` logs, or the default Codex directory, through `ccusage`.
+History reads the current `CODEX_HOME` logs, or the default Codex directory, through `ccusage`. The app stops checking other package runners after the first successful result.
 The window includes today and the preceding 30 calendar days. Costs are estimates at API prices;
 local logs may include several sessions and accounts, so these totals are not an account bill.
 

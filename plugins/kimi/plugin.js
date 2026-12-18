@@ -4,8 +4,11 @@
   const REFRESH_URL = "https://auth.kimi.com/api/oauth/token"
   const CLIENT_ID = "17e5f671-d194-4dfb-9706-5516cb48c098"
   const REFRESH_BUFFER_SEC = 5 * 60
+  const SESSION_MS = 5 * 60 * 60 * 1000
+  const WEEKLY_MS = 7 * 24 * 60 * 60 * 1000
 
   function readNumber(value) {
+    if (typeof value !== "number" && !(typeof value === "string" && value.trim())) return null
     const n = Number(value)
     return Number.isFinite(n) ? n : null
   }
@@ -162,30 +165,89 @@
     if (limit === null || limit <= 0) return null
 
     let used = readNumber(row.used)
-    if (used === null) {
+    if (used === null || used < 0) {
       const remaining = readNumber(row.remaining)
-      if (remaining !== null) {
-        used = limit - remaining
+      if (remaining === null || remaining < 0 || remaining > limit) {
+        ctx.host.log.warn("Kimi returned invalid quota counts")
+        return null
       }
+      used = limit - remaining
     }
-    if (used === null) return null
+    const resetsAt = ctx.util.toIso(row.resetTime || row.reset_at || row.resetAt || row.reset_time)
+    if (resetsAt && Date.parse(resetsAt) <= Date.parse(ctx.nowIso)) return null
+    return { used: Math.min(used, limit), limit, resetsAt }
+  }
 
+  function resolveWindow(ctx, pool, periodMs, counts = null) {
+    if (pool == null) return counts
+    if (!Number.isFinite(pool.used_ratio) || pool.used_ratio < 0) {
+      ctx.host.log.warn("Kimi returned an invalid usage ratio")
+      return counts
+    }
+    const resetsAt = ctx.util.toIso(pool.reset_time)
+    if (pool.reset_time != null && !resetsAt) {
+      ctx.host.log.warn("Kimi returned an invalid quota reset")
+      return counts
+    }
+    if (resetsAt && Date.parse(resetsAt) <= Date.parse(ctx.nowIso)) return counts
+    // Kimi's two formats can round the same reset a second apart.
+    if (counts && counts.periodMs === periodMs && resetsAt && counts.quota.resetsAt &&
+        Math.abs(Date.parse(resetsAt) - Date.parse(counts.quota.resetsAt)) <= 2000 &&
+        counts.quota.used / counts.quota.limit > pool.used_ratio) {
+      return counts
+    }
     return {
-      used,
-      limit,
-      resetsAt: ctx.util.toIso(row.resetTime || row.reset_at || row.resetAt || row.reset_time),
+      quota: {
+        used: Math.min(1, pool.used_ratio),
+        limit: 1,
+        resetsAt,
+      },
+      periodMs,
     }
   }
 
-  function toPercentUsage(quota) {
-    if (!quota || quota.limit <= 0) return null
-    const usedPercent = (quota.used / quota.limit) * 100
-    if (!Number.isFinite(usedPercent)) return null
-    return {
-      used: Math.round(Math.max(0, usedPercent) * 10) / 10,
+  function progress(ctx, label, window) {
+    const { quota, periodMs } = window
+    return ctx.line.progress({
+      label,
+      used: (quota.used / quota.limit) * 100,
       limit: 100,
-      resetsAt: quota.resetsAt,
+      format: { kind: "percent" },
+      resetsAt: quota.resetsAt || undefined,
+      periodDurationMs: periodMs || undefined,
+    })
+  }
+
+  function quotaLines(ctx, session, weekly, monthly) {
+    const lines = []
+    // An empty monthly pool blocks even freshly reset Code windows.
+    // Keep the short readings in details, out of the tray and quota guard.
+    if (monthly && monthly.quota.used >= monthly.quota.limit) {
+      lines.push(progress(ctx, "Monthly", monthly))
+      lines.push(ctx.line.badge({
+        label: "Status", text: "月度总额度已用尽", color: "#dc2626",
+        subtitle: "月度额度重置前，短期额度无法使用。",
+      }))
+      for (const [label, window] of [["5 小时已用", session], ["本周已用", weekly]]) {
+        if (!window) continue
+        const value = Number((window.quota.used / window.quota.limit * 100).toFixed(2))
+        lines.push(ctx.line.text({ label, value: value + "%" }))
+      }
+      return lines
     }
+    if (session) lines.push(progress(ctx, "Session", session))
+    if (weekly) lines.push(progress(ctx, "Weekly", weekly))
+    if (monthly) lines.push(progress(ctx, "Monthly", monthly))
+    else if (session || weekly) {
+      lines.push(ctx.line.badge({
+        label: "Status", text: "月度总额度未知", color: "#d97706",
+        subtitle: "请在 Kimi 会员页确认本月剩余额度。",
+      }))
+    } else {
+      ctx.host.log.warn("Kimi reported no usable quota windows")
+      lines.push(ctx.line.badge({ label: "Status", text: "No usage data", color: "#a3a3a3" }))
+    }
+    return lines
   }
 
   function collectLimitCandidates(ctx, data) {
@@ -199,7 +261,13 @@
       if (!quota) continue
 
       const periodMs = parseWindowPeriodMs(item && item.window)
-      out.push({ quota, periodMs })
+      const sameWindow = periodMs && quota.resetsAt && out.find((candidate) =>
+        candidate.periodMs === periodMs && candidate.quota.resetsAt === quota.resetsAt
+      )
+      if (!sameWindow) out.push({ quota, periodMs })
+      else if (quota.used / quota.limit > sameWindow.quota.used / sameWindow.quota.limit) {
+        sameWindow.quota = quota
+      }
     }
 
     return out
@@ -215,7 +283,8 @@
       if (bKnown) return 1
       return 0
     })
-    return sorted[0]
+    return sorted.find((candidate) => candidate.periodMs === SESSION_MS)
+      || sorted.find((candidate) => candidate.periodMs !== WEEKLY_MS)
   }
 
   function pickLargestByPeriod(candidates) {
@@ -232,6 +301,7 @@
 
   function sameQuota(a, b) {
     if (!a || !b) return false
+    if (a.periodMs != null && b.periodMs != null && a.periodMs !== b.periodMs) return false
     return (
       a.quota.used === b.quota.used &&
       a.quota.limit === b.quota.limit &&
@@ -291,66 +361,29 @@
       throw "Usage response invalid. Try again later."
     }
 
-    const lines = []
     const candidates = collectLimitCandidates(ctx, data)
     const sessionCandidate = pickSessionCandidate(candidates)
 
     let weeklyCandidate = null
     const usageQuota = parseQuota(data.usage, ctx)
     if (usageQuota) {
-      weeklyCandidate = { quota: usageQuota, periodMs: null }
+      weeklyCandidate = { quota: usageQuota, periodMs: WEEKLY_MS }
     } else {
       const withoutSession = candidates.filter(function (candidate) {
-        return candidate !== sessionCandidate
+        return candidate !== sessionCandidate && candidate.periodMs !== SESSION_MS
       })
       weeklyCandidate = pickLargestByPeriod(withoutSession)
     }
 
-    if (sessionCandidate) {
-      const sessionPercent = toPercentUsage(sessionCandidate.quota)
-      if (sessionPercent) {
-        lines.push(
-          ctx.line.progress({
-            label: "Session",
-            used: sessionPercent.used,
-            limit: sessionPercent.limit,
-            format: { kind: "percent" },
-            resetsAt: sessionPercent.resetsAt || undefined,
-            periodDurationMs:
-              typeof sessionCandidate.periodMs === "number"
-                ? sessionCandidate.periodMs
-                : undefined,
-          })
-        )
-      }
-    }
-
-    if (weeklyCandidate && !sameQuota(weeklyCandidate, sessionCandidate)) {
-      const weeklyPercent = toPercentUsage(weeklyCandidate.quota)
-      if (weeklyPercent) {
-        lines.push(
-          ctx.line.progress({
-            label: "Weekly",
-            used: weeklyPercent.used,
-            limit: weeklyPercent.limit,
-            format: { kind: "percent" },
-            resetsAt: weeklyPercent.resetsAt || undefined,
-            periodDurationMs:
-              typeof weeklyCandidate.periodMs === "number"
-                ? weeklyCandidate.periodMs
-                : undefined,
-          })
-        )
-      }
-    }
-
-    if (lines.length === 0) {
-      lines.push(ctx.line.badge({ label: "Status", text: "No usage data", color: "#a3a3a3" }))
-    }
+    if (sameQuota(weeklyCandidate, sessionCandidate)) weeklyCandidate = null
+    const pools = data.usages || {}
+    const session = resolveWindow(ctx, pools.limit_5h, SESSION_MS, sessionCandidate)
+    const weekly = resolveWindow(ctx, pools.limit_7d, WEEKLY_MS, weeklyCandidate)
+    const monthly = resolveWindow(ctx, pools.limit_month_total)
 
     return {
       plan: parsePlanLabel(data),
-      lines,
+      lines: quotaLines(ctx, session, weekly, monthly),
     }
   }
 

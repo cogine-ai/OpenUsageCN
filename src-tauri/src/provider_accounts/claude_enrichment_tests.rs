@@ -13,6 +13,9 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[path = "claude_products_tests.rs"]
+mod products;
+
 const EMAIL: &str = "member@example.com";
 const ORG: &str = "22222222-2222-2222-2222-222222222222";
 const GENERATION: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -34,6 +37,7 @@ fn evidence(email: &str, seat: &str, rotation: Option<&str>) -> ClaudeAccountEvi
 
 struct ClaudeAdapter {
     generation: Arc<Mutex<String>>,
+    quota: Option<PluginOutput>,
 }
 
 impl ProviderAccountAdapter for ClaudeAdapter {
@@ -61,6 +65,9 @@ impl ProviderAccountAdapter for ClaudeAdapter {
     ) -> Result<PluginOutput, String> {
         if self.generation.lock().unwrap().as_str() != credential_generation {
             return Err("stale OAuth generation".to_string());
+        }
+        if let Some(output) = &self.quota {
+            return Ok(output.clone());
         }
         Ok(PluginOutput {
             provider_id: "claude".to_string(),
@@ -154,12 +161,20 @@ impl BrokerClock for FixedClock {
 }
 
 fn setup(responses: Vec<ClaudeAccountEvidence>) -> (ProviderAccounts, Arc<Mutex<String>>) {
+    setup_with(Arc::new(ScriptedClaudeTransport(Mutex::new(responses.into()))), None)
+}
+
+fn setup_with(
+    transport: Arc<dyn ClaudeAccountTransport>,
+    quota: Option<PluginOutput>,
+) -> (ProviderAccounts, Arc<Mutex<String>>) {
     let generation = Arc::new(Mutex::new(GENERATION.to_string()));
     let accounts = ProviderAccounts::in_memory([57_u8; 32]);
     accounts.register_adapter(
         "claude",
         Box::new(ClaudeAdapter {
             generation: Arc::clone(&generation),
+            quota,
         }),
     );
     assert_eq!(
@@ -174,9 +189,7 @@ fn setup(responses: Vec<ClaudeAccountEvidence>) -> (ProviderAccounts, Arc<Mutex<
             Arc::new(UnusedIdentityTransport),
             Arc::new(FixedClock),
         )
-        .with_claude_transport(Arc::new(ScriptedClaudeTransport(Mutex::new(
-            responses.into(),
-        )))),
+        .with_claude_transport(transport),
     );
     accounts.set_browser_broker(Arc::clone(&broker));
     let discovery = accounts

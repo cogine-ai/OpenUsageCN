@@ -76,6 +76,9 @@ fn classify(
 }
 
 fn needs_environment(id: &str, values: &HashMap<String, Value>) -> bool {
+    if id == "deepseek" && configured(values, "source").as_deref() == Some("platform") {
+        return false;
+    }
     !has_credentials(id, values, &|_| None)
         || matches!(id, "moonshot")
             && matches!(configured(values, "region").as_deref(), None | Some("auto"))
@@ -140,7 +143,11 @@ where
     F: Fn(&str) -> Option<String>,
 {
     match id {
-        "deepseek" => setting(values, "apiKey", "DEEPSEEK_API_KEY", read_env).is_some(),
+        "deepseek" => match configured(values, "source").as_deref() {
+            Some("platform") => configured(values, "platformToken").is_some(),
+            None | Some("apiKey") => setting(values, "apiKey", "DEEPSEEK_API_KEY", read_env).is_some(),
+            _ => false,
+        },
         "moonshot" => {
             let configured_region = configured(values, "region");
             let env_region = read_env("MOONSHOT_REGION");
@@ -280,6 +287,16 @@ mod tests {
             .iter()
             .map(|(key, value)| (key.to_string(), Value::String(value.to_string())))
             .collect()
+    }
+
+    #[test]
+    fn deepseek_platform_never_auto_enables_using_other_account_keys() {
+        let env = |_: &str| Some("default-api-key".to_string());
+        let mut config = values(&[("source", "platform"), ("apiKey", "other-key")]);
+        assert!(!needs_environment("deepseek", &config));
+        assert!(!has_credentials("deepseek", &config, &env));
+        config.insert("platformToken".into(), Value::String("token".into()));
+        assert!(has_credentials("deepseek", &config, &env));
     }
 
     #[test]

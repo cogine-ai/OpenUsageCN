@@ -11,6 +11,7 @@ mod configured_providers;
 mod cursor_history;
 mod global_shortcut;
 mod local_history;
+mod manual_usage;
 mod local_http_api;
 mod log_path;
 mod notifications;
@@ -564,7 +565,9 @@ async fn start_probe_batch(
     batch_id: Option<String>,
     plugin_ids: Option<Vec<String>>,
     authorize_cursor_desktop: Option<bool>,
+    manual_antigravity: Option<bool>,
 ) -> Result<ProbeBatchStarted, String> {
+    manual_usage::validate_batch(plugin_ids.as_deref(), manual_antigravity == Some(true))?;
     let authorize_cursor_desktop = authorize_cursor_desktop.unwrap_or(false);
     if authorize_cursor_desktop
         && !matches!(plugin_ids.as_deref(), Some([id]) if id == "cursor")
@@ -592,7 +595,7 @@ async fn start_probe_batch(
         )
     };
 
-    let selected_plugins = match plugin_ids {
+    let selected_plugins: Vec<_> = match plugin_ids {
         Some(ids) => {
             let mut by_id: HashMap<String, plugin_engine::manifest::LoadedPlugin> = plugins
                 .into_iter()
@@ -608,7 +611,9 @@ async fn start_probe_batch(
                 })
                 .collect()
         }
-        None => plugins,
+        None => plugins.into_iter()
+            .filter(|plugin| plugin.manifest.id != manual_usage::ANTIGRAVITY)
+            .collect(),
     };
 
     let response_plugin_ids: Vec<String> = selected_plugins
@@ -1060,25 +1065,55 @@ fn detect_local_provider_credentials(
 }
 
 #[tauri::command]
-fn save_provider_config(
+async fn save_provider_config(
     plugin_id: String,
     values: HashMap<String, serde_json::Value>,
+    expected_revision: Option<String>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> Result<(), String> {
     let batches = Arc::clone(&state.lock().map_err(|_| "应用状态暂不可用。")?.latest_probe_batches);
+    if plugin_id == "opencode-go" {
+        let key = values.get("apiKey").and_then(serde_json::Value::as_str).unwrap_or("").trim().to_owned();
+        // An empty draft means recheck the existing source. Removal uses delete_provider_config_field.
+        if key.is_empty() {
+            return Ok(());
+        }
+        let (plugin, dir, version) = {
+            let locked = state.lock().map_err(|_| "应用状态暂不可用。")?;
+            let plugin = locked.plugins.iter().find(|p| p.manifest.id == plugin_id)
+                .ok_or("OpenCode Go 暂不可用。")?;
+            (plugin.clone(), locked.app_data_dir.clone(), locked.app_version.clone())
+        };
+        return tauri::async_runtime::spawn_blocking(move || {
+            configured_providers::save_go_key(
+                &plugin, &dir, &version, &key, &batches,
+                expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+            )
+        }).await.map_err(|_| {
+            log::error!("OpenCode Go verification worker failed");
+            "无法检查 OpenCode Go 连接。".to_string()
+        })?;
+    }
     let fields = plugin_config_fields(state, &plugin_id)?;
     if fields.is_empty() && !values.is_empty() {
         return Err(format!("Plugin '{plugin_id}' has no configurable fields"));
     }
     if configured_providers::supports(&plugin_id) {
-        batches.invalidate_provider(&format!("config-{}", Uuid::new_v4()), &plugin_id);
-        return provider_config::save_plugin_values_with_hook(&plugin_id, &fields, values,
-            || local_http_api::cache::replace_account_projection(&plugin_id, None));
+        return configured_providers::apply_config_change(
+            &batches,
+            &plugin_id,
+            &fields,
+            configured_providers::ConfigChange::Save(values),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+        );
     }
     if plugin_id == "ollama" {
-        ollama_accounts::with_legacy_configuration_change(|| {
-            provider_config::save_plugin_values(&plugin_id, &fields, values)
-        })
+        provider_config::apply_config_change(
+            &plugin_id,
+            &fields,
+            provider_config::ConfigChange::Save(values),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+        )
     } else {
         provider_config::save_plugin_values(&plugin_id, &fields, values)
     }
@@ -1088,19 +1123,27 @@ fn save_provider_config(
 fn delete_provider_config_field(
     plugin_id: String,
     field_id: String,
+    expected_revision: Option<String>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> Result<(), String> {
     let batches = Arc::clone(&state.lock().map_err(|_| "应用状态暂不可用。")?.latest_probe_batches);
     let fields = plugin_config_fields(state, &plugin_id)?;
     if configured_providers::supports(&plugin_id) {
-        batches.invalidate_provider(&format!("config-{}", Uuid::new_v4()), &plugin_id);
-        return provider_config::delete_plugin_field_with_hook(&plugin_id, &fields, &field_id,
-            || local_http_api::cache::replace_account_projection(&plugin_id, None));
+        return configured_providers::apply_config_change(
+            &batches,
+            &plugin_id,
+            &fields,
+            configured_providers::ConfigChange::Delete(&field_id),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+        );
     }
     if plugin_id == "ollama" {
-        ollama_accounts::with_legacy_configuration_change(|| {
-            provider_config::delete_plugin_field(&plugin_id, &fields, &field_id)
-        })
+        provider_config::apply_config_change(
+            &plugin_id,
+            &fields,
+            provider_config::ConfigChange::Delete(&field_id),
+            expected_revision.as_deref().ok_or(provider_config::CONFIG_CHANGED)?,
+        )
     } else {
         provider_config::delete_plugin_field(&plugin_id, &fields, &field_id)
     }
@@ -1503,6 +1546,7 @@ pub fn run() {
             reposition_panel,
             open_devtools,
             start_probe_batch,
+            manual_usage::get_antigravity_snapshot,
             list_plugins,
             get_provider_config,
             detect_local_provider_credentials,

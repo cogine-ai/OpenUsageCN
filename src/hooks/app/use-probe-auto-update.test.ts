@@ -134,6 +134,23 @@ describe("useProbeAutoUpdate", () => {
     vi.restoreAllMocks()
   })
 
+  it("does not schedule Antigravity on timers or quota reset", () => {
+    vi.useFakeTimers()
+    const startBatch = vi.fn().mockResolvedValue([])
+    const state = { data: { providerId: "antigravity-cli", displayName: "Antigravity", iconUrl: "", lines: [
+      {type:"progress" as const, label:"Gemini 5h", used:1, limit:100, format:{kind:"percent" as const}, resetsAt: new Date(Date.now()+5000).toISOString()},
+    ]}, lastUpdatedAt: Date.now(), loading:false, error:null, lastManualRefreshAt:null }
+    const pluginStates = { "antigravity-cli": state }
+    const settings = {order: ["antigravity-cli"], disabled: []}
+    const {result} = renderHook(() => useProbeAutoUpdate({
+      pluginSettings: settings, autoUpdateInterval:5, pluginStates, pluginStatesRef:{current:pluginStates},
+      setLoadingForPlugins:vi.fn(), setErrorForPlugins:vi.fn(), isPluginLoading:()=>false, startBatch,
+    }))
+    act(() => { vi.advanceTimersByTime(900_000); result.current.resetAutoUpdateSchedule() })
+    expect(startBatch).not.toHaveBeenCalled()
+    expect(result.current.autoUpdateNextAt).toBeNull()
+  })
+
   it("keeps auto-update cleared when plugin settings are missing", () => {
     const { result } = renderHook(() =>
       useProbeAutoUpdate({

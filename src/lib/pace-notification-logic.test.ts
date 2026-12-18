@@ -6,7 +6,7 @@ import {
   type PaceNotificationObservation,
 } from "@/lib/pace-notification-logic"
 
-const allOn = { almostOut: true, closeToLimit: true, runningOut: true }
+const allOn = { almostOut: true, closeToLimit: true, runningOut: true, unusedBeforeReset: true }
 const hour = 3_600_000
 
 function observation(
@@ -22,6 +22,54 @@ function prime(value: PaceNotificationObservation) {
 }
 
 describe("pace notification logic", () => {
+  const week = 7 * 24 * hour
+  const weekly = (hoursLeft: number, used = 20): PaceNotificationObservation => ({
+    used, limit: 100, resetsAtMs: week, periodDurationMs: week, nowMs: week - hoursLeft * hour,
+  })
+
+  it("only reminds within the last 24 hours when strictly over half remains", () => {
+    const baseline = prime(weekly(25))
+    expect(evaluatePaceNotification(weekly(24.01), baseline, allOn).candidates).toEqual([])
+    expect(evaluatePaceNotification(weekly(24, 50), baseline, allOn).candidates).toEqual([])
+    expect(evaluatePaceNotification(weekly(24, 49.99), baseline, allOn).candidates)
+      .toEqual(["unusedBeforeReset"])
+    for (const periodDurationMs of [28, 29, 30, 31].map((days) => days * 24 * hour)) {
+      expect(evaluatePaceNotification({ ...weekly(1), periodDurationMs }, baseline, allOn).candidates)
+        .toEqual(["unusedBeforeReset"])
+    }
+    expect(evaluatePaceNotification({ ...weekly(1), periodDurationMs: null, label: "Monthly" }, baseline, allOn).candidates)
+      .toEqual(["unusedBeforeReset"])
+  })
+
+  it("excludes expired windows, short and unknown periods and money from unused quota", () => {
+    const baseline = prime(weekly(25))
+    for (const reading of [
+      weekly(0), weekly(-1), { ...weekly(1), resetsAtMs: null }, { ...weekly(1), periodDurationMs: null },
+      { ...weekly(1), periodDurationMs: 24 * hour }, { ...weekly(1), periodDurationMs: 5 * hour },
+      { ...weekly(1), formatKind: "dollars" as const },
+    ]) {
+      expect(evaluatePaceNotification(reading, baseline, allOn).candidates).not.toContain("unusedBeforeReset")
+    }
+  })
+
+  it("starts quietly, retries undelivered reminders and rearms only on a new cycle", () => {
+    const baseline = prime(weekly(25))
+    const disabled = evaluatePaceNotification(weekly(23), baseline, { ...allOn, unusedBeforeReset: false })
+    expect(disabled.candidates).toEqual([])
+    const enabled = evaluatePaceNotification(weekly(23), disabled.nextState, allOn)
+    expect(enabled.candidates).toEqual(["unusedBeforeReset"])
+    const failed = commitDeliveredPaceNotifications(enabled, new Set())
+    expect(evaluatePaceNotification(weekly(22), failed, allOn).candidates).toEqual(["unusedBeforeReset"])
+    const delivered = commitDeliveredPaceNotifications(enabled, new Set(["unusedBeforeReset"]))
+    const drift = { ...weekly(23), resetsAtMs: week + 5_000 }
+    expect(evaluatePaceNotification(drift, delivered, allOn).candidates).toEqual([])
+    expect(evaluatePaceNotification(weekly(21), prime(weekly(22)), allOn).candidates).toEqual([])
+    const newCycle = evaluatePaceNotification({ ...weekly(1), nowMs: week + hour, resetsAtMs: 2 * week }, delivered, allOn)
+    expect(newCycle.candidates).toEqual([])
+    expect(evaluatePaceNotification({ ...weekly(1), nowMs: 2 * week - hour, resetsAtMs: 2 * week }, newCycle.nextState, allOn).candidates)
+      .toEqual(["unusedBeforeReset"])
+  })
+
   it("primes an already-bad cold start without firing", () => {
     expect(evaluatePaceNotification(observation(96), createPaceNotificationState(), allOn).candidates)
       .toEqual([])

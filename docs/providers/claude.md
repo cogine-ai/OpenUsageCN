@@ -67,6 +67,29 @@ Returns rate limit windows and optional extra credits.
 
 All windows are enforced simultaneously — hitting any limit throttles the user.
 
+### Weekly Product Shares
+
+Claude details can show how this week's usage is split across Claude Code, Chats, Cowork
+and other products. For example, if **Weekly** is 71% and **Weekly Share · Claude Code**
+is 96%, Claude Code accounts for 96% of the usage so far. The weekly quota remains 71% used.
+These rows are display text and add no limit resources or alerts.
+
+OpenUsageCN uses `seven_day_breakdown.rows[].percent` from the same response as the combined
+`seven_day` window when available. It shows nonzero shares in descending order. Invalid rows,
+duplicate keys or totals outside 98–102% discard the breakdown. The two-point allowance covers
+rounding. [CodexBar's sample](https://github.com/steipete/CodexBar/pull/5170) is from the web
+service. The OAuth endpoint may omit this field.
+
+On macOS, when the OAuth weekly window needs a breakdown, OpenUsageCN can make one read-only
+`GET https://claude.ai/api/organizations/{organization_uuid}/usage` request. This requires a
+live browser session that you explicitly connected to the same OAuth email and organization.
+The product lookup never scans browsers or reads new cookies. The in-memory session expires
+ten minutes after the browser check. Team seat verification continues to follow its own rules.
+
+The web response must match the OAuth weekly reset time and percentage used. If the browser
+connection changes, the request fails, or the data is missing or inconsistent, the OAuth
+quota remains available without the additional rows.
+
 ### Model Weekly Limits
 
 The `limits` list adds independent model weekly rows in details, including `Fable Weekly` and

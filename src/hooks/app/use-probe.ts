@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { useCallback } from "react"
 import { useProbeEvents } from "@/hooks/use-probe-events"
 import {
@@ -32,7 +33,10 @@ export function useProbe({
     setErrorForPlugins,
     handleProbeResult,
     syncOllamaProjection,
-  } = useProbeState({ onProbeResult })
+  } = useProbeState({
+    onProbeResult,
+    antigravityEnabled: Boolean(pluginSettings?.order.includes(ANTIGRAVITY_CLI) && !pluginSettings.disabled.includes(ANTIGRAVITY_CLI)),
+  })
 
   const isOllamaLoading = useCallback(() => Boolean(pluginStatesRef.current.ollama?.loading), [pluginStatesRef])
   const { reload: syncPrimary, invalidate: invalidatePrimaryRead } = useOllamaPrimaryProjection({

@@ -226,3 +226,35 @@ describe("ProviderDetailPage", () => {
     expect(onRetry).not.toHaveBeenCalled()
   })
 })
+
+it("keeps DeepSeek API keys balance-only and offers reports only for a platform connection", async () => {
+  const base = {
+    meta: { id: "deepseek", name: "DeepSeek", iconUrl: "", lines: [], primaryCandidates: [] },
+    loading: false, error: null, lastManualRefreshAt: null, lastUpdatedAt: 15,
+  }
+  const view = (plan: string) => <ProviderDetailPage displayMode="left" resetTimerDisplayMode="relative"
+    plugin={{ ...base, data: {providerId: "deepseek", displayName: "DeepSeek", plan, iconUrl: "", lines: []} }} />
+  const {rerender} = render(view("API Key"))
+  expect(screen.queryByRole("button", {name: "加载用量历史"})).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole("button", {name: "连接 DeepSeek 开放平台"}))
+  expect(useAppUiStore.getState().connection).toEqual({providerId:"deepseek", kind:"config", focusField:"platformToken"})
+  rerender(view("Platform"))
+  expect(screen.getByRole("button", {name: "加载用量历史"})).toBeEnabled()
+  expect(screen.queryByRole("button", {name: "连接 DeepSeek 开放平台"})).not.toBeInTheDocument()
+  expect(tauri.invoke).not.toHaveBeenCalledWith("refresh_provider_reports", expect.anything())
+})
+
+it("requires enabling Antigravity before a deliberate connection check", async () => {
+  const onCheck = vi.fn().mockResolvedValue(undefined)
+  const view = (enabled: boolean) => <ProviderConnectionPage
+    plugin={{id: "antigravity-cli", name: "Antigravity", enabled}} onCheck={onCheck} onAccountChangeRefresh={vi.fn()} />
+  useAppUiStore.getState().openConnection("antigravity-cli", "local")
+  const {rerender} = render(view(false))
+  expect(screen.getByText(/请先返回设置/)).toBeVisible()
+  expect(screen.queryByRole("button", {name: "检查连接并读取额度"})).toBeNull()
+  rerender(view(true))
+  expect(onCheck).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole("button", {name:"检查连接并读取额度"}))
+  expect(onCheck).toHaveBeenCalledExactlyOnceWith("antigravity-cli")
+  expect(await screen.findByText("连接成功")).toBeInTheDocument()
+})

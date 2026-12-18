@@ -53,7 +53,8 @@
   function credentialRows(ctx, databasePath, sql) {
     let raw;
     try {
-      raw = ctx.host.sqlite.query(databasePath, sql);
+      // Immutable retries can miss an account change still in the write-ahead log.
+      raw = ctx.host.sqlite.queryReadOnly(databasePath, sql);
     } catch (_) {
       ctx.host.log.error("OpenCode Go credential database could not be read.");
       throw "OpenCode Go credentials could not be read. Check OpenCode's local files and try again.";
@@ -103,7 +104,8 @@
   }
 
   function probe(ctx) {
-    const authKey = loadAuth(ctx);
+    const configured = ctx.host.config.get("apiKey");
+    const authKey = configured ? credentialToken(ctx, configured) : loadAuth(ctx);
     if (!authKey) {
       ctx.host.log.error("OpenCode Go credentials were not found.");
       throw "OpenCode Go not detected. Log in with OpenCode Go first.";

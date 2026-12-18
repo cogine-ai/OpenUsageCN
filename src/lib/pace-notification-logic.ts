@@ -1,7 +1,8 @@
 import { calculatePaceStatus } from "@/lib/pace-status"
+import type { MetricLine, ProgressFormat } from "@/lib/plugin-types"
 import type { PaceNotificationSettings } from "@/lib/settings"
 
-export type PaceNotificationMilestone = "almostOut" | "closeToLimit" | "runningOut"
+export type PaceNotificationMilestone = keyof PaceNotificationSettings
 export type PaceNotificationBucket = "untracked" | "ahead" | "on-track" | "behind"
 
 export type PaceNotificationState = {
@@ -11,14 +12,48 @@ export type PaceNotificationState = {
   wasUnderTenPercent: boolean
   primed: boolean
   remainingPrimed: boolean
+  initiallyUnused: boolean | null
 }
 
 export type PaceNotificationObservation = {
+  label?: string
+  formatKind?: ProgressFormat["kind"]
   used: number
   limit: number
   resetsAtMs: number | null
   periodDurationMs: number | null
   nowMs: number
+}
+
+/** Only current, valid readings can generate overview items or notification edges. */
+export function quotaObservation(
+  line: Extract<MetricLine, { type: "progress" }>,
+  nowMs: number
+): PaceNotificationObservation | null {
+  const { label, used, limit, format } = line
+  if (!Number.isFinite(used) || !Number.isFinite(limit) || used < 0 || limit <= 0) return null
+  const resetsAtMs = line.resetsAt == null ? null : Date.parse(line.resetsAt)
+  const periodDurationMs = line.periodDurationMs ?? null
+  if (resetsAtMs !== null && (!Number.isFinite(resetsAtMs) || resetsAtMs <= nowMs)) return null
+  if (periodDurationMs !== null && (
+    !Number.isFinite(periodDurationMs) || periodDurationMs <= 0 ||
+    (resetsAtMs !== null && resetsAtMs - periodDurationMs > nowMs)
+  )) return null
+  return { label, formatKind: format.kind, used, limit, resetsAtMs, periodDurationMs, nowMs }
+}
+
+const dayMs = 86_400_000
+
+/** A missing reading cannot establish a baseline. Calendar months may have no fixed duration. */
+export function unusedBeforeReset({
+  formatKind, label, used, limit, resetsAtMs, periodDurationMs, nowMs,
+}: PaceNotificationObservation): boolean | null {
+  if (formatKind === "dollars" || resetsAtMs === null || resetsAtMs <= nowMs) return null
+  const weeklyOrMonthly = periodDurationMs === null
+    ? label === "Monthly" || label === "Weekly"
+    : periodDurationMs === 7 * dayMs || (periodDurationMs >= 28 * dayMs && periodDurationMs <= 31 * dayMs)
+  if (!weeklyOrMonthly) return null
+  return resetsAtMs - nowMs <= dayMs && used < limit / 2
 }
 
 export type PaceNotificationEvaluation = {
@@ -36,6 +71,7 @@ export function createPaceNotificationState(): PaceNotificationState {
     wasUnderTenPercent: false,
     primed: false,
     remainingPrimed: false,
+    initiallyUnused: null,
   }
 }
 
@@ -54,6 +90,7 @@ export function evaluatePaceNotification(
     next.wasUnderTenPercent = false
     next.primed = false
     next.remainingPrimed = false
+    next.initiallyUnused = null
     next.resetsAtMs = observation.resetsAtMs
   } else if (next.resetsAtMs === null && observation.resetsAtMs !== null) {
     next.resetsAtMs = observation.resetsAtMs
@@ -102,6 +139,12 @@ export function evaluatePaceNotification(
     } else if (crossedUnderTen && settings.almostOut) {
       candidates.push("almostOut")
     }
+  }
+
+  const unused = unusedBeforeReset(observation)
+  next.initiallyUnused ??= unused
+  if (unused && !next.initiallyUnused && settings.unusedBeforeReset && !next.fired.has("unusedBeforeReset")) {
+    candidates.push("unusedBeforeReset")
   }
 
   return { candidates, nextState: next, currentBucket, underTenPercent }

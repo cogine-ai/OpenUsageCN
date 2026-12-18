@@ -1007,6 +1007,7 @@
           resetsAt: ctx.util.toIso(data.seven_day.resets_at),
           periodDurationMs: 7 * 24 * 60 * 60 * 1000 // 7 days
         }))
+        __openusage_claude_usage.weeklyProducts(ctx, data, lines)
       }
       if (data.seven_day_sonnet && typeof data.seven_day_sonnet.utilization === "number") {
         lines.push(ctx.line.progress({

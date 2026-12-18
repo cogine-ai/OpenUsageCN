@@ -671,6 +671,13 @@ ctx.line.progress({
 })
 ```
 
+## Antigravity CLI
+
+Only the bundled `antigravity-cli` provider receives `ctx.host.antigravity.usage()`. It takes no
+arguments and returns a JSON string from the official CLI or a short error code. A user must
+enable the provider and explicitly refresh it. The host controls the executable, arguments and
+time budget. The plugin does not receive the CLI login credentials.
+
 ## ccusage (Token Usage)
 
 > macOS only for bundled launch plugins. The Windows MVP does not run `ccusage`; plugins must omit these local token metrics on Windows.
@@ -701,7 +708,7 @@ Returns a status envelope:
 
 ### Behavior
 
-- **Runtime runners**: Executes pinned `ccusage@20.0.20` via fallback chain `bunx -> pnpm dlx -> yarn dlx -> npm exec -> npx`
+- **Runtime runners**: Executes pinned `ccusage@20.0.20` with the first successful runner in this order — `bunx`, `pnpm dlx`, `yarn dlx`, `npm exec`, `npx`. Each query builds the search path once and skips remaining runner checks after success.
 - **Bounded work**: Each runner availability check (`--version`) has at most 2 seconds, and each execution has at most 15 seconds. Discovery, execution, and fallbacks share the history sandbox's 30-second budget; timed-out child processes are stopped and reaped.
 - **Provider-aware**: Resolves provider from `opts.provider` or plugin id (`claude`/`codex`)
 - **Focused commands**: Uses `ccusage claude daily` or `ccusage codex daily`; it intentionally does not use `ccusage daily` because that aggregates all detected agents

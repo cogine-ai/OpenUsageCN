@@ -1,3 +1,4 @@
+import { allowsBatchRefresh } from "@/lib/manual-usage"
 import { useCallback } from "react"
 import type { MutableRefObject } from "react"
 import { REFRESH_COOLDOWN_MS, getEnabledPluginIds, type PluginSettings } from "@/lib/settings"
@@ -42,6 +43,7 @@ export function useProbeRefreshActions({
 
   const handleRetryPlugin = useCallback(
     (id: string) => {
+      if (!allowsBatchRefresh(id) && (!pluginSettings?.order.includes(id) || pluginSettings.disabled.includes(id))) return
       const currentState = pluginStatesRef.current[id]
       if (currentState?.loading) return
       const lastManualRefreshAt = currentState?.lastManualRefreshAt
@@ -50,7 +52,7 @@ export function useProbeRefreshActions({
       resetAutoUpdateSchedule()
       startManualRefresh([id], "Failed to retry plugin:")
     },
-    [pluginStatesRef, resetAutoUpdateSchedule, startManualRefresh]
+    [pluginSettings, pluginStatesRef, resetAutoUpdateSchedule, startManualRefresh]
   )
 
   const handleAccountChangeRefresh = useCallback(
@@ -70,7 +72,7 @@ export function useProbeRefreshActions({
 
   const handleRefreshAll = useCallback(() => {
     if (!pluginSettings) return
-    const enabledIds = getEnabledPluginIds(pluginSettings)
+    const enabledIds = getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh)
     if (enabledIds.length === 0) return
 
     const now = Date.now()

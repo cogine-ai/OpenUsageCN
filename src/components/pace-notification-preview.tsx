@@ -3,6 +3,9 @@ import { Progress } from "@/components/ui/progress"
 
 /** Illustrates each alert threshold without representing a live provider prediction. */
 export function PaceNotificationPreview({ kind }: { kind: PaceNotificationMilestone }) {
+  if (kind === "unusedBeforeReset") {
+    return <span className="mt-1 block text-[10px] text-muted-foreground">周/月额度剩余 &gt;50%，24 小时内重置</span>
+  }
   if (kind === "almostOut") {
     return (
       <div className="mt-1 flex items-center gap-2" role="img" aria-label="额度剩余不足 10%">

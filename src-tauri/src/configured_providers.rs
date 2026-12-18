@@ -15,6 +15,10 @@ pub(crate) fn config_fields(
     id: &str,
 ) -> Result<Vec<crate::plugin_engine::manifest::PluginConfigField>, String> {
     let raw = match id {
+        "xai" => include_str!("../../plugins/xai/plugin.json"),
+        "deepseek" => include_str!("../../plugins/deepseek/plugin.json"),
+        "mimo" => include_str!("../../plugins/mimo/plugin.json"),
+        "opencode-go" => include_str!("../../plugins/opencode-go/plugin.json"),
         "claude-platform" => include_str!("../../plugins/claude-platform/plugin.json"),
         "workbuddy" => include_str!("../../plugins/workbuddy/plugin.json"),
         "trae-cn" => include_str!("../../plugins/trae-cn/plugin.json"),
@@ -33,9 +37,16 @@ pub(crate) fn config_fields(
 }
 
 pub(crate) fn required_environment<'a>(
+    id: &str,
     fields: &'a [crate::plugin_engine::manifest::PluginConfigField],
     values: &HashMap<String, Value>,
 ) -> Vec<&'a str> {
+    if id == "deepseek" && values.get("source").and_then(Value::as_str) == Some("platform") {
+        return Vec::new();
+    }
+    if id == "opencode-go" && !values.contains_key("apiKey") {
+        return vec!["XDG_DATA_HOME", "OPENCODE_DB"];
+    }
     fields
         .iter()
         .filter(|field| {
@@ -53,7 +64,61 @@ pub(crate) fn required_environment<'a>(
 pub(crate) fn supports(id: &str) -> bool {
     matches!(
         id,
-        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro"
+        "claude-platform" | "workbuddy" | "trae-cn" | "litellm" | "siliconflow" | "muse" | "kiro" | "opencode-go" | "mimo" | "deepseek" | "xai"
+    )
+}
+
+pub(crate) use crate::provider_config::ConfigChange;
+
+/// Credentials are already committed. A cleanup error must not keep an old refresh authorized.
+pub(crate) fn clear_snapshot(id: &str) {
+    if let Err(error) = crate::local_http_api::cache::replace_account_projection(id, None) {
+        log::error!("Failed to clear previous usage for {id} after saving credentials: {error}");
+    }
+}
+
+pub(crate) fn apply_config_change(
+    batches: &crate::probe_batches::LatestProbeBatches,
+    id: &str,
+    fields: &[crate::plugin_engine::manifest::PluginConfigField],
+    change: ConfigChange<'_>,
+    expected_revision: &str,
+) -> Result<(), String> {
+    batches.with_connection_commit(
+        id,
+        &format!("config-{}", uuid::Uuid::new_v4()),
+        || crate::provider_config::apply_config_change(id, fields, change, expected_revision),
+        |_| {},
+    )
+}
+
+/// Check a replacement against Go before publishing credentials or invalidating the old account.
+pub(crate) fn save_go_key(
+    plugin: &LoadedPlugin,
+    dir: &PathBuf,
+    version: &str,
+    key: &str,
+    batches: &crate::probe_batches::LatestProbeBatches,
+    expected_revision: &str,
+) -> Result<(), String> {
+    let id = "opencode-go";
+    let fields = config_fields(id)?;
+    let expected = crate::provider_config::checked_values(id, &fields, expected_revision)?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let values = HashMap::from([("apiKey".to_string(), Value::String(key.to_string()))]);
+    host_api::register_secret_for_redaction(key);
+    let output = runtime::run_probe_with_configuration(plugin, dir, version, &values, deadline);
+    if runtime::probe_error_message(&output).is_some()
+        || !output.lines.iter().any(|line| matches!(line, runtime::MetricLine::Progress { .. }))
+    {
+        log::warn!("OpenCode Go replacement key failed quota verification");
+        return Err("无法验证 Go API Key，请检查连接和订阅。".into());
+    }
+    batches.with_connection_commit(
+        id,
+        &format!("config-{}", uuid::Uuid::new_v4()),
+        || crate::provider_config::save_login_values(id, &fields, &expected, values, deadline),
+        |_| {},
     )
 }
 
@@ -78,7 +143,7 @@ fn environment(
         .as_ref()
         .map(|c| c.fields.as_slice())
         .unwrap_or_default();
-    let names = required_environment(fields, values);
+    let names = required_environment(&plugin.manifest.id, fields, values);
     if names
         .iter()
         .any(|n| !host_api::is_env_var_allowed_for_plugin(&plugin.manifest.id, n))
@@ -173,7 +238,10 @@ impl Probe {
             if source.fingerprint != self.fingerprint || source.environment != self.environment {
                 return Err("Kiro connection changed. Refresh usage.".into());
             }
-        } else if environment(&self.plugin, &self.values, self.deadline)? != self.environment {
+        } else if environment(&self.plugin, &self.values, self.deadline)? != self.environment
+            || (self.plugin.manifest.id == "opencode-go" && !self.values.contains_key("apiKey")
+                && crate::provider_config::configuration_fingerprint("opencode-go")? != self.fingerprint)
+        {
             return Err("连接来源已更改，请重新刷新。".into());
         }
         let fields = self
@@ -205,11 +273,11 @@ impl Probe {
 #[path = "configured_providers_tests.rs"]
 mod tests;
 
-/// Preserve same-source stale values, but never show a previous Kiro login after failure.
+/// Retain stale values only while their original connection can still be verified.
 pub(crate) fn invalidate_failed_output(output: &PluginOutput) -> bool {
-    output.provider_id == "kiro"
+    supports(&output.provider_id)
         && runtime::probe_error_message(output).is_some()
-        && crate::local_http_api::cache::snapshot_for_provider("kiro").is_none()
+        && crate::local_http_api::cache::snapshot_for_provider(&output.provider_id).is_none()
 }
 
 #[cfg(test)]

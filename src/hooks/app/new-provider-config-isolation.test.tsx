@@ -56,3 +56,11 @@ it("rejects prior verification and ignores late old-source results while preserv
   act(() => mocks.listeners.get("probe:result")?.({ payload: { batchId: freshBatch, output: output("muse") } }))
   expect(onResult).toHaveBeenCalledTimes(2)
 })
+
+it("does not carry one xAI team's credit through a failed replacement", () => {
+  const { result } = renderHook(() => useProbeState({}))
+  act(() => result.current.handleProbeResult(output("xai"), { manual: true }))
+  act(() => changed("xai"))
+  act(() => result.current.setErrorForPlugins(["xai"], "新团队尚未连接"))
+  expect(result.current.pluginStates.xai).toMatchObject({data:null, lastUpdatedAt:null, error:"新团队尚未连接"})
+})

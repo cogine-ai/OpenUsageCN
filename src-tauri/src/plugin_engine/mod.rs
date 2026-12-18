@@ -1,4 +1,5 @@
 pub(crate) mod account_runtime;
+pub(crate) mod antigravity;
 pub(crate) mod cursor_credentials;
 pub(crate) mod endpoint_url;
 pub mod host_api;
@@ -31,6 +32,7 @@ const WINDOWS_MVP_PLUGIN_IDS: &[&str] = &[
     "litellm",
     "siliconflow",
     "muse",
+    "mimo",
 ];
 
 pub fn plugins_for_current_platform(plugins: Vec<LoadedPlugin>) -> Vec<LoadedPlugin> {
@@ -189,6 +191,7 @@ mod platform_tests {
             "litellm",
             "siliconflow",
             "muse",
+            "mimo",
         ] {
             assert!(windows_mvp_supports_plugin(plugin_id));
         }

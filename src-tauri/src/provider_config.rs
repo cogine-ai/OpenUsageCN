@@ -14,12 +14,13 @@ static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
 mod login;
 pub(crate) use login::{configuration_fingerprint, save_login_values, with_configuration_guard};
 mod persistence;
+pub(crate) use persistence::{ConfigChange, apply_config_change, checked_values};
 pub use persistence::{delete_plugin_field, save_plugin_values};
-pub(crate) use persistence::{delete_plugin_field_with_hook, save_plugin_values_with_hook};
 #[cfg(test)]
 use persistence::{delete_plugin_field_from_path, save_plugin_values_to_path};
 
 const CONFIG_VERSION: u32 = 1;
+pub(crate) const CONFIG_CHANGED: &str = "provider_config_changed";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +35,8 @@ struct ProviderConfigFile {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderConfigView {
     pub values: HashMap<String, ProviderConfigViewValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub environment: HashMap<String, ProviderConfigEnvironment>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,21 +221,6 @@ fn merge_persisted_providers_if_degraded(path: &Path, config: &mut ProviderConfi
     }
 }
 
-fn save_to_path(path: &Path, config: &ProviderConfigFile) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("Invalid provider config path: {}", path.display()))?;
-    std::fs::create_dir_all(parent)
-        .map_err(|err| format!("Failed to create provider config directory: {err}"))?;
-
-    let text = serde_json::to_string_pretty(config)
-        .map_err(|err| format!("Failed to encode provider config: {err}"))?;
-    crate::safe_file::write_text(path, &text)
-        .map_err(|err| format!("Failed to replace provider config: {err}"))?;
-    set_private_permissions(path);
-    Ok(())
-}
-
 #[cfg(unix)]
 fn set_private_permissions(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
@@ -284,12 +272,7 @@ fn resolved_values_from_path(
     plugin_id: &str,
     fields: &[PluginConfigField],
 ) -> Result<HashMap<String, Value>, String> {
-    let config = match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<ProviderConfigFile>(&bytes)
-            .map_err(|_| damaged_config_message(path))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => default_file(),
-        Err(_) => return Err("无法读取原连接设置，请检查文件访问权限。".into()),
-    };
+    let (config, _) = login::read(path)?;
     Ok(resolve_values(
         fields,
         config.providers.get(plugin_id).unwrap_or(&HashMap::new()),
@@ -297,10 +280,23 @@ fn resolved_values_from_path(
 }
 
 /// Builds a UI view with secret presence/hints and stored field IDs, never raw secret values.
-pub fn view_for_plugin(plugin_id: &str, fields: &[PluginConfigField]) -> ProviderConfigView {
-    let stored = {
+pub fn view_for_plugin(
+    plugin_id: &str,
+    fields: &[PluginConfigField],
+) -> Result<ProviderConfigView, String> {
+    let versioned = plugin_id == "ollama" || crate::configured_providers::supports(plugin_id);
+    let (stored, revision) = if versioned {
+        // Bind edits to the exact record behind the displayed hint, even across processes.
+        let (mut config, _) = login::read(&config_path()?)?;
+        let stored = config.providers.remove(plugin_id).unwrap_or_default();
+        let revision = persistence::revision(plugin_id, &stored);
+        (stored, Some(revision))
+    } else {
         let locked = store().lock().expect("provider config store poisoned");
-        locked.providers.get(plugin_id).cloned().unwrap_or_default()
+        (
+            locked.providers.get(plugin_id).cloned().unwrap_or_default(),
+            None,
+        )
     };
     let resolved = resolve_values(fields, &stored);
     let mut values = HashMap::new();
@@ -334,15 +330,20 @@ pub fn view_for_plugin(plugin_id: &str, fields: &[PluginConfigField]) -> Provide
         .filter(|field| stored.contains_key(&field.id))
         .map(|field| field.id.clone())
         .collect();
-    ProviderConfigView {
+    Ok(ProviderConfigView {
         values,
+        revision,
         environment: HashMap::new(),
         environment_error: None,
         environment_unresolved: vec![],
         stored_fields,
-    }
+    })
 }
 
+#[cfg(test)]
+pub(super) fn reload_store_for_test() {
+    *store().lock().unwrap() = load_from_default_path();
+}
 
 #[cfg(test)]
 pub(super) fn reset_load_state_for_test() {

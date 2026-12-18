@@ -2,6 +2,7 @@ mod broker;
 mod cancellation;
 mod claude;
 mod claude_transport;
+mod claude_usage;
 mod clock;
 mod discovery;
 mod error;
@@ -20,8 +21,9 @@ pub(crate) use claude::{
     VerifiedClaudeOAuthIdentity,
 };
 pub(crate) use claude_transport::{ClaudeAccountEvidence, ClaudeAccountTransportError};
+pub(crate) use claude_usage::ClaudeWeeklyUsage;
 #[cfg(test)]
-pub(crate) use claude_transport::{ClaudeAccountTransport, ClaudeMembershipEvidence};
+pub(crate) use claude_transport::{ClaudeAccountTransport, ClaudeMembershipEvidence, ClaudeUsageEvidence};
 #[cfg(test)]
 pub(crate) use clock::BrokerClock;
 pub(crate) use clock::ClockReading;

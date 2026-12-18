@@ -28,11 +28,22 @@ describe("PaceNotificationSettingsSection", () => {
     render(<PaceNotificationSettingsSection value={{ almostOut: false, closeToLimit: false, runningOut: false }} onChange={vi.fn()} />)
     const current = screen.getByRole("group", { name: "当前额度" })
     const predicted = screen.getByRole("group", { name: "使用预测" })
-    expect(within(current).getAllByRole("checkbox")).toHaveLength(1)
+    expect(within(current).getAllByRole("checkbox")).toHaveLength(2)
+    expect(within(current).getByRole("checkbox", { name: "额度闲置提醒" })).not.toBeChecked()
+    expect(within(current).getByText("周/月额度剩余 >50%，24 小时内重置")).toBeVisible()
     expect(within(predicted).getAllByRole("checkbox")).toHaveLength(2)
     expect(screen.getByRole("img", { name: "额度剩余不足 10%" })).toBeVisible()
     expect(screen.getByRole("img", { name: "预计用尽早于重置" })).toBeVisible()
     for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).not.toBeChecked()
+  })
+
+  it("enables the unused-quota reminder independently on older settings", async () => {
+    const onChange = vi.fn().mockResolvedValue(undefined)
+    const value = { almostOut: false, closeToLimit: false, runningOut: false }
+    render(<PaceNotificationSettingsSection value={value} onChange={onChange} />)
+    await userEvent.click(screen.getByRole("checkbox", { name: "额度闲置提醒" }))
+    expect(onChange).toHaveBeenCalledWith({ ...value, unusedBeforeReset: true })
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("request_notification_permission"))
   })
 
   it("requests permission on first enable and reflects the result", async () => {

@@ -354,7 +354,7 @@ describe("kimi plugin", () => {
     expect(result.lines).toEqual([{ type: "badge", label: "Status", text: "No usage data", color: "#a3a3a3" }])
   })
 
-  it("omits weekly line when weekly and session quotas are identical", async () => {
+  it("keeps both five-hour and weekly quotas with identical counts and reset times", async () => {
     const ctx = makeCtx()
     const nowSec = Math.floor(Date.now() / 1000)
     ctx.host.fs.writeText(
@@ -381,8 +381,10 @@ describe("kimi plugin", () => {
     const plugin = await loadPlugin()
     const result = plugin.probe(ctx)
 
-    expect(result.lines.find((line) => line.label === "Session")).toBeTruthy()
-    expect(result.lines.find((line) => line.label === "Weekly")).toBeFalsy()
+    expect(result.lines.filter((line) => line.type === "progress")).toMatchObject([
+      { label: "Session", used: 10, periodDurationMs: 5 * 60 * 60 * 1000 },
+      { label: "Weekly", used: 10, periodDurationMs: 7 * 24 * 60 * 60 * 1000 },
+    ])
   })
 
   it("selects largest remaining period as weekly when usage block is absent", async () => {

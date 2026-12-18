@@ -1,47 +1,36 @@
 # DeepSeek
 
-Shows your DeepSeek API account balance. It does not show chat app usage, model prices, or per-day API cost history.
+DeepSeek 显示开放平台账户余额。连接平台会话后，还能按天查看 API 用量和费用。统计范围不含聊天应用的对话。
 
-## Setup
+## 连接方式
 
-1. Create an API key in the [DeepSeek Platform](https://platform.deepseek.com/).
-2. Open OpenUsageCN Settings and enter it in the DeepSeek `API Key` field.
-3. Enable DeepSeek in Settings.
+在设置中启用 DeepSeek，选择一种查询来源。
 
-If a key is already available when DeepSeek first appears, the [one-time startup check](../provider-enablement.md) can enable it automatically. Adding a key later requires the manual switch.
+| 来源 | 使用凭据 | 可查看内容 |
+| --- | --- | --- |
+| API Key（默认） | 在 [DeepSeek 开放平台](https://platform.deepseek.com/) 创建的 API Key | 余额、赠金、充值余额和 API 可用状态 |
+| 平台会话 | 本人开放平台账号的 `userToken` 原值 | 余额、赠金、充值余额和历史报表 |
 
-The Settings key takes priority. If that field is empty, the plugin reads `DEEPSEEK_API_KEY` from the app's environment. Set the variable before starting the desktop app; a variable set in an unrelated terminal is not visible to an already-running app.
+API Key 优先取自设置。留空时使用启动应用前配置的 `DEEPSEEK_API_KEY` 环境变量。[首次启动检测](../provider-enablement.md)可以自动启用已有凭据的 DeepSeek。之后新增凭据需要手动启用。
 
-Keys entered in Settings are stored as plaintext in the app's `providers.json` file under your user profile. Other processes running as your user can read that file.
+要查看历史，在详情页选择 **连接 DeepSeek 开放平台**，然后选择 **平台会话**。只填写原始令牌，省略 `Bearer` 前缀。OpenUsageCN 不读取浏览器登录信息。会话过期后，需要在设置中手动更新令牌。
 
-## Displayed Data
+两种凭据分开保存。应用只使用选中的来源，连接失败时也不会自动切换。设置中的密钥和会话令牌以明文保存在本机的 `providers.json`，同一系统用户运行的其他程序可以读取。请勿分享该文件。
 
-- **API Access** follows DeepSeek's `is_available` flag. It can say **Unavailable** even when a balance is shown.
-- **CNY Balance** and **USD Balance** show each currency returned by the API. The plugin never adds different currencies together.
-- **Granted** is unexpired promotional credit. **Topped Up** is paid credit. Both appear in the detail view for each returned currency.
-- A zero balance displays as `¥0.00` or `$0.00`. If DeepSeek reports no balance entries and `is_available` is false, only **API Access** appears.
+## 余额
 
-These are provider-reported remaining balances, not a percentage of a fixed quota. There is no maximum or reset date to show.
+余额按人民币和美元分别显示。**Granted** 是赠金，**Topped Up** 是充值余额。两种货币各自汇总，不换算或相加。余额没有固定上限或重置日期。
 
-## Endpoint
+使用 API Key 时，**API Access** 取自[官方余额接口](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/)的 `is_available`。即使账户有余额，平台仍可能报告暂不可用。使用平台会话时，余额来自平台钱包汇总，空列表会显示「暂无钱包」。
 
-The plugin requests the [official balance API](https://api-docs.deepseek.com/api/get-user-balance/):
+## 用量历史
 
-```text
-GET https://api.deepseek.com/user/balance
-Authorization: Bearer <api_key>
-```
+选择 **加载用量历史** 后，应用才会查询该平台账户下所有 API Key 最近 30 个完整 UTC 日的统计，不含当天。查看详情或刷新余额都不会发起历史查询。
 
-The response includes `is_available` and `balance_infos[]`. Each balance entry has `currency`, `total_balance`, `granted_balance`, and `topped_up_balance`. DeepSeek documents CNY and USD balances. The plugin does not send usage or generation requests.
+- **Tokens** 汇总缓存命中输入、未命中输入和输出 Token。
+- **Requests** 汇总模型请求和服务端工具调用次数。工具调用次数缺失或为零时，当天只统计平台已上报的模型请求。
+- **Spend (CNY)** 和 **Spend (USD)** 使用平台上报的实际费用，保留不足一分的金额。
 
-## Errors
+各项统计独立标明日期范围和缺失天数。未报告的日期保持空白，平台明确报告的零才计作零。部分日期缺失时，只汇总有数据的日期。如果其中一项查询失败，其他已加载的统计仍可查看。
 
-| Condition | Message |
-|-----------|---------|
-| No key | "No DeepSeek API key found. Add it in Settings or set DEEPSEEK_API_KEY." |
-| 401/403 | "DeepSeek API key invalid. Check your API key." |
-| Other HTTP error | "Balance request failed (HTTP {status}). Try again later." |
-| Network error | "Balance request failed. Check your connection." |
-| Invalid response | "Balance response invalid. Try again later." |
-
-Failures are logged without the API key. The app retains its last successful snapshot when a refresh fails.
+平台会话使用开放平台网页的内部接口，服务变动可能影响查询。遇到限流请稍后重试。如果其他进程修改了连接，先刷新余额，再加载新账号的统计。历史报表只在当前详情页展示，离开页面或刷新余额后需重新加载。

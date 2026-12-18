@@ -172,15 +172,22 @@ impl Drop for AttachedSessionClaim {
 pub(crate) struct BrokerSessionCredential {
     cookie_header: String,
     normalized_identity: String,
+    pub(super) claude_organization: Option<super::roster::SecretValue>,
     generation: u64,
 }
 
 impl BrokerSessionCredential {
     /// Owns a credential snapshot and its rotation generation until both secret buffers are dropped.
-    pub(super) fn new(cookie_header: String, normalized_identity: String, generation: u64) -> Self {
+    pub(super) fn new(
+        cookie_header: String,
+        normalized_identity: String,
+        claude_organization: Option<super::roster::SecretValue>,
+        generation: u64,
+    ) -> Self {
         Self {
             cookie_header,
             normalized_identity,
+            claude_organization,
             generation,
         }
     }

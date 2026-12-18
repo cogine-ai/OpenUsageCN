@@ -6,7 +6,7 @@ The current automatic checks cover DeepSeek, Moonshot, Ollama Cloud, Doubao, and
 
 | Provider | Local evidence required |
 | --- | --- |
-| DeepSeek | API key |
+| DeepSeek | A saved platform session when selected, otherwise a saved or environment API key |
 | Moonshot | Key for the selected China Mainland or International region |
 | Ollama Cloud | A session Cookie for the Cookie source, or a key for the explicitly selected API Key source |
 | Doubao | Volcengine Access Key ID and Secret Access Key |
@@ -21,3 +21,14 @@ Other providers keep their current defaults and manual switches. Their credentia
 A connection-page check can verify a disabled provider without enabling it. Use its enable switch separately to include it in regular refreshes. The connection page's saved or environment-source status is not the one-time startup enablement decision and does not prove account access.
 
 If environment inspection fails, Settings keeps saved connections available and the connection page shows a warning. Saved credentials can still be edited, cleared, and checked. An unconfirmed automatic region must be selected explicitly. Confirmed missing environment values are cached for the running app; failed lookups remain retryable.
+
+For connections such as DeepSeek, OpenCode Go and the original Ollama Cloud connection, opening the form reads the latest saved settings. If another process changes that connection while the form is open, saving or clearing stops. Choose **重新读取配置**, check the current credential, and try again. The app never repeats the change automatically.
+
+If `providers.json` disappears while the app is running, saving a connection restores the other connections the app still has in memory. A replacement file takes precedence, even if it contains no connections.
+
+If both the settings file and its backup are damaged, move both files aside before saving again.
+
+## Antigravity
+
+On macOS, enable **Antigravity** manually and refresh its card. Enabling it does not run the
+CLI. Existing installations must opt in again, even if an older version used Antigravity.

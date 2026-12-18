@@ -9,7 +9,7 @@ pub fn view_for_plugin(
     plugin_id: &str,
     fields: &[PluginConfigField],
 ) -> Result<ProviderConfigView, String> {
-    let view = crate::provider_config::view_for_plugin(plugin_id, fields);
+    let view = crate::provider_config::view_for_plugin(plugin_id, fields)?;
     let names = environment_names(plugin_id, fields)?;
     if names.is_empty() {
         return Ok(view);

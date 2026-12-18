@@ -97,6 +97,12 @@ describe("getPluginRecovery", () => {
 
 
 describe("Provider Capability Recovery", () => {
+  it("distinguishes a rejected Copilot login from GitHub throttling", () => {
+    const login = getPluginRecovery("Token invalid. Run `gh auth login` to re-authenticate.", "copilot")
+    expect(login.action).toBe("local")
+    expect(login.advice).toContain("gh auth login")
+    expect(getPluginRecovery("GitHub is limiting requests. Retry in 2 minutes.", "copilot").kind).toBe("rate_limit")
+  })
   const accountSupport = { localDiscovery: true, browserBinding: true, modelHistory: true }
   it.each([
     "Not logged in. Run `claude` to authenticate.",
@@ -132,4 +138,20 @@ describe("Provider Capability Recovery", () => {
     const config = action === "config" ? { fields:[{id:"apiKey",type:"secret"}] } : undefined
     expect(getPluginRecovery(message,id,{config}).action).toBe(action)
   })
+})
+
+it("repairs a DeepSeek platform session without switching to the API key", () => {
+  expect(getPluginRecovery("DeepSeek Platform session expired.", "deepseek")).toMatchObject({
+    action: "config", focusField: "platformToken",
+  })
+})
+
+it.each([
+  ["not found", "local", "未找到 Antigravity CLI"],
+  ["upgrade required", "local", "需要更新 Antigravity CLI"],
+  ["usage failed", "local", "请检查 Antigravity 登录"],
+  ["timed out", "retry", "读取 Antigravity 额度超时"],
+  ["response invalid", "retry", "无法识别 Antigravity 额度"],
+])("explains Antigravity CLI %s without asking for credentials", (reason, action, title) => {
+  expect(getPluginRecovery("Antigravity CLI " + reason + ".", "antigravity-cli")).toMatchObject({action, title})
 })

@@ -431,7 +431,7 @@ fn view_for_plugin_masks_short_secrets_without_hint_suffix() {
     });
     let fields = vec![field("apiKey", PluginConfigFieldType::Secret)];
 
-    let view = view_for_plugin("bigmodel-cn", &fields);
+    let view = view_for_plugin("bigmodel-cn", &fields).unwrap();
     replace_store_for_test(default_file());
     assert_eq!(view.stored_fields, vec!["apiKey"]);
     assert!(view.environment.is_empty());
@@ -465,7 +465,7 @@ fn view_distinguishes_saved_choices_from_manifest_defaults() {
         field("apiKey", PluginConfigFieldType::Secret),
         select_field(Some("global")),
     ];
-    let view = view_for_plugin("moonshot", &fields);
+    let view = view_for_plugin("moonshot", &fields).unwrap();
     replace_store_for_test(default_file());
     assert_eq!(view.stored_fields, vec!["apiKey"]);
     assert!(
@@ -487,7 +487,7 @@ fn view_for_plugin_masks_long_secrets_with_last_four_chars() {
     });
     let fields = vec![field("apiKey", PluginConfigFieldType::Secret)];
 
-    let view = view_for_plugin("bigmodel-cn", &fields);
+    let view = view_for_plugin("bigmodel-cn", &fields).unwrap();
     replace_store_for_test(default_file());
 
     match view.values.get("apiKey") {

@@ -46,6 +46,8 @@ const state = vi.hoisted(() => ({
   autostartDisableMock: vi.fn(),
   autostartIsEnabledMock: vi.fn(),
   renderTrayBarsIconMock: vi.fn(),
+  renderTrayPinsIconMock: vi.fn(),
+  loadTrayPinsMock: vi.fn(),
   probeHandlers: null as null | {
     onResult: (output: any, context?: { manual: boolean }) => void
     onBatchComplete: () => void
@@ -225,6 +227,11 @@ vi.mock("@/lib/tray-bars-icon", async () => {
   }
 })
 
+vi.mock("@/lib/tray-pins-icon", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/tray-pins-icon")>(),
+  renderTrayPinsIcon: state.renderTrayPinsIconMock,
+}))
+
 vi.mock("@/hooks/use-probe-events", () => ({
   getProbeBatchStartFailedPluginIds: (_error: unknown, fallback: string[]) => fallback,
   useProbeEvents: (handlers: {
@@ -264,6 +271,7 @@ vi.mock("@/lib/settings", async () => {
     savePaceNotificationSettings: state.savePaceNotificationSettingsMock,
     loadMenubarIconStyle: state.loadMenubarIconStyleMock,
     saveMenubarIconStyle: state.saveMenubarIconStyleMock,
+    loadTrayPins: state.loadTrayPinsMock,
     loadMenubarMetric: state.loadMenubarMetricMock,
     saveMenubarMetric: state.saveMenubarMetricMock,
     migrateLegacyTraySettings: state.migrateLegacyTraySettingsMock,
@@ -373,6 +381,7 @@ describe("App", () => {
     state.autostartDisableMock.mockResolvedValue(undefined)
     state.autostartIsEnabledMock.mockResolvedValue(false)
     state.renderTrayBarsIconMock.mockResolvedValue({})
+    state.loadTrayPinsMock.mockResolvedValue([])
     Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
       configurable: true,
       get() {
@@ -576,6 +585,41 @@ describe("App", () => {
 
     await waitFor(() => expect(state.renderTrayBarsIconMock).toHaveBeenCalled())
     await waitFor(() => expect(state.traySetIconMock).toHaveBeenCalled())
+  })
+
+  it("clears pinned quota when a refresh cannot start, without adding a hover tooltip", async () => {
+    const icon = { close: vi.fn() }
+    state.renderTrayPinsIconMock.mockResolvedValue(icon)
+    state.loadTrayPinsMock.mockResolvedValue([{ providerId: "a", label: "Session" }])
+    state.invokeMock.mockImplementation(async (cmd: string) => cmd === "list_plugins" ? [{
+      id: "a", name: "Alpha", iconUrl: "icon-a", primaryCandidates: ["Session"],
+      lines: [{ type: "progress", label: "Session", scope: "overview" }],
+    }] : null)
+
+    render(<App />)
+    await waitFor(() => expect(state.startBatchMock).toHaveBeenCalled())
+    act(() => state.probeHandlers?.onResult({
+      providerId: "a", displayName: "Alpha", iconUrl: "icon-a",
+      lines: [{ type: "progress", label: "Session", used: 12, limit: 100, format: { kind: "percent" } }],
+    }))
+    await waitFor(() => expect(state.renderTrayPinsIconMock).toHaveBeenCalledWith(
+      [expect.objectContaining({ providerId: "a", text: "88%" })], 36,
+    ))
+    expect(state.traySetIconMock).toHaveBeenCalledWith(icon)
+    expect(state.traySetTitleMock).toHaveBeenLastCalledWith("")
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
+    expect(icon.close).toHaveBeenCalled()
+
+    const reload = await triggerPluginContextAction("Alpha", "a", "reload")
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.startBatchMock.mockRejectedValueOnce(new Error("start rejected"))
+    await act(async () => { reload?.() })
+    await waitFor(() => expect(errors).toHaveBeenCalledWith("Failed to retry plugin:", expect.any(Error)))
+    await waitFor(() => expect(state.renderTrayPinsIconMock).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ providerId: "a", text: "–" })], 36,
+    ))
+    expect(state.traySetTooltipMock).not.toHaveBeenCalled()
+    errors.mockRestore()
   })
 
   it("falls back when a Codex response temporarily contains only the weekly metric", async () => {
@@ -2145,7 +2189,7 @@ describe("App", () => {
               id: "a",
               name: "Alpha",
               iconUrl: "icon-a",
-              primaryProgressLabel: "Session",
+              primaryCandidates: ["Session"],
               lines: [{ type: "progress", label: "Session", scope: "overview" }],
             },
           ]
@@ -2160,17 +2204,22 @@ describe("App", () => {
 
       state.traySetIconMock.mockClear()
 
-      state.probeHandlers?.onResult({
-        providerId: "a",
-        displayName: "Alpha",
-        iconUrl: "icon-a",
-        lines: [{ type: "progress", label: "Session", used: 50, limit: 100, format: { kind: "percent" } }],
+      const receiveReading = () => act(() => {
+        state.probeHandlers?.onResult({
+          providerId: "a",
+          displayName: "Alpha",
+          iconUrl: "icon-a",
+          lines: [{ type: "progress", label: "Session", used: 50, limit: 100, format: { kind: "percent" } }],
+        })
       })
-
+      receiveReading()
       await vi.advanceTimersByTimeAsync(600)
-
       expect(rafSpy).not.toHaveBeenCalled()
-      expect(state.traySetIconMock).toHaveBeenCalled()
+      expect(state.traySetIconMock).toHaveBeenCalledTimes(1)
+      expect(state.renderTrayBarsIconMock.mock.calls.at(-1)?.[0].bars[0].fraction).toBe(0.5)
+      receiveReading()
+      await vi.advanceTimersByTimeAsync(600)
+      expect(state.traySetIconMock).toHaveBeenCalledTimes(1)
     } finally {
       window.requestAnimationFrame = originalRaf
       vi.useRealTimers()

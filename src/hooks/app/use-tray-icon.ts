@@ -7,6 +7,8 @@ import { getEnabledPluginIds } from "@/lib/settings"
 import { getTrayIconSizePx, renderTrayBarsIcon } from "@/lib/tray-bars-icon"
 import { getTrayPrimaryBars, type TrayPrimaryBar } from "@/lib/tray-primary-progress"
 import { getTrayProviderText } from "@/lib/tray-provider-value"
+import { useTrayPins, type TrayPinSettings } from "./use-tray-pins"
+import { renderTrayPinsIcon } from "@/lib/tray-pins-icon"
 import type { PluginState } from "@/hooks/app/types"
 
 type TrayUpdateReason = "probe" | "settings" | "init"
@@ -24,6 +26,7 @@ type UseTrayIconArgs = {
 }
 
 export type TraySettingsPreview = {
+  pinSettings?: TrayPinSettings
   bars: TrayPrimaryBar[]
   providerBars: TrayPrimaryBar[]
   providerIconUrl?: string
@@ -63,6 +66,10 @@ export function useTrayIcon({
   menubarMetric,
   activeView,
 }: UseTrayIconArgs) {
+  const pinSettings = useTrayPins(dynamicTrayIconSettings, pluginsMeta, pluginSettings, pluginStates, displayMode)
+  const readingsRef = useRef(pinSettings.readings)
+  const lastUpdate = useRef<string | null>(null)
+  useEffect(() => { readingsRef.current = pinSettings.readings }, [pinSettings.readings])
   const trayRef = useRef<TrayIcon | null>(null)
   const trayAppIconPathRef = useRef<string | null>(null)
   const trayUpdateTimerRef = useRef<number | null>(null)
@@ -152,6 +159,7 @@ export function useTrayIcon({
       }
 
       const restoreAppIcon = () => {
+        lastUpdate.current = null
         const appIconPath = trayAppIconPathRef.current
         if (appIconPath) {
           Promise.all([
@@ -245,71 +253,37 @@ export function useTrayIcon({
         isSameTraySettingsPreview(prev, nextPreview) ? prev : nextPreview
       )
 
-      if (style === "bars") {
-        renderTrayBarsIcon({
-          bars: barsForPreview,
-          sizePx,
-          style: "bars",
-        })
-          .then(async (img) => {
-            await tray.setIcon(img)
-            await tray.setIconAsTemplate(true)
-            await setTrayTitle("")
-          })
-          .catch((e) => {
-            console.error("Failed to update tray icon:", e)
-          })
-          .finally(() => {
-            finalizeUpdate()
-          })
-        return
-      }
+      const readings = readingsRef.current
+      const pinned = readings.length > 0
+      if (style !== "bars" && trayProviderId) lastTrayProviderIdRef.current = trayProviderId
 
-      if (!trayProviderId) {
-        restoreAppIcon()
-        return
-      }
-      lastTrayProviderIdRef.current = trayProviderId
-
-      if (style === "donut") {
-        renderTrayBarsIcon({
-          bars: providerBars,
-          sizePx,
-          style: "donut",
-          providerIconUrl,
-        })
-          .then(async (img) => {
-            await tray.setIcon(img)
-            await tray.setIconAsTemplate(true)
-            await setTrayTitle("")
-          })
-          .catch((e) => {
-            console.error("Failed to update tray icon:", e)
-          })
-          .finally(() => {
-            finalizeUpdate()
-          })
-        return
-      }
-
-      renderTrayBarsIcon({
-        bars: providerBars,
+      const title = !pinned && style === "provider" ? providerText : ""
+      const icon = {
+        bars: style === "bars" ? barsForPreview : providerBars,
         sizePx,
-        style: "provider",
-        percentText: nativeTrayTitle ? undefined : providerText,
-        providerIconUrl,
-      })
-        .then(async (img) => {
+        style,
+        percentText: style === "provider" && !nativeTrayTitle ? providerText : undefined,
+        providerIconUrl: style === "bars" ? undefined : providerIconUrl,
+      }
+      const signature = JSON.stringify([pinned ? readings : icon, sizePx, title])
+      if (lastUpdate.current === signature) {
+        finalizeUpdate()
+        return
+      }
+      const rendering = pinned ? renderTrayPinsIcon(readings, sizePx) : renderTrayBarsIcon(icon)
+      rendering.then(async (img) => {
+        try {
           await tray.setIcon(img)
           await tray.setIconAsTemplate(true)
-          await setTrayTitle(providerText)
-        })
-        .catch((e) => {
-          console.error("Failed to update tray icon:", e)
-        })
-        .finally(() => {
-          finalizeUpdate()
-        })
+          await setTrayTitle(title)
+          lastUpdate.current = signature
+        } finally {
+          await img.close?.()
+        }
+      }).catch((e) => {
+        lastUpdate.current = null
+        console.error("Failed to update tray icon:", e)
+      }).finally(finalizeUpdate)
     }, delayMs)
   }, [dynamicTrayIconSettings, nativeTrayTitle])
 
@@ -354,7 +328,7 @@ export function useTrayIcon({
   useEffect(() => {
     if (!trayReady) return
     scheduleTrayIconUpdate("settings", 0)
-  }, [activeView, menubarIconStyle, menubarMetric, scheduleTrayIconUpdate, trayReady])
+  }, [activeView, displayMode, menubarIconStyle, menubarMetric, pinSettings.pins, scheduleTrayIconUpdate, trayReady])
 
   useEffect(() => {
     return () => {
@@ -369,6 +343,6 @@ export function useTrayIcon({
 
   return {
     scheduleTrayIconUpdate,
-    traySettingsPreview,
+    traySettingsPreview: { ...traySettingsPreview, pinSettings },
   }
 }

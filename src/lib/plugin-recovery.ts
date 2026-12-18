@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 type RecoveryKind = "credentials" | "login" | "permission" | "network" | "rate_limit" | "invalid_response" | "unknown"
 
 export type PluginRecovery = {
@@ -27,7 +28,7 @@ function safeDiagnostic(message: string): string {
     .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [已隐藏]")
     .replace(/(["']?\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|client[_-]?secret|authorization|cookie|password|secret|token|key|access|refresh)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[已隐藏\]|[^\s,;}\]]+)/gi, "$1[已隐藏]")
     .replace(/\bdca:[A-Za-z0-9._~+\/-]+=*/gi, "[已隐藏]")
-    .replace(/\bsk[-_][A-Za-z0-9_-]+\b/g, "[已隐藏]")
+    .replace(/\b(?:sk|tp)[-_][A-Za-z0-9_-]+\b/g, "[已隐藏]")
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[已隐藏]")
 }
 
@@ -45,9 +46,10 @@ function loginAdvice(providerId?: string): string {
   switch (providerId) {
     case "claude": return "请打开 Claude Code 完成登录，然后重试。"
     case "codex": return "请运行 `codex login` 完成登录，然后重试。"
+    case "copilot": return "请在终端运行 `gh auth login` 完成登录，然后重试。"
     case "kimi": return "请运行 `kimi login` 完成登录，然后重试。"
     case "factory": return "请运行 `droid` 完成登录，然后重试。"
-    case "opencode-go": return "请在 OpenCode 中重新连接 Go 账号，然后重试。"
+    case "opencode-go": return "请在 OpenCode 中登录 Go，或添加 Go API Key。"
     default: return "请在服务商应用重新登录，或在设置中更新登录凭据，然后重试。"
   }
 }
@@ -74,6 +76,22 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
   const configure = (kind: RecoveryKind, title: string, advice: string, focusField?: string): PluginRecovery => ({
     ...recovery(kind, title, advice), action: "config", actionLabel: "更新连接", focusField,
   })
+  if (providerId === ANTIGRAVITY_CLI) {
+    if (/timed out/i.test(message)) return recovery("network", "读取 Antigravity 额度超时", "请稍后手动刷新。")
+    if (/response invalid/i.test(message)) {
+      return recovery("invalid_response", "无法识别 Antigravity 额度", "请检查官方 CLI 版本和 agy usage 的结果。")
+    }
+    const title = /not found/i.test(message) ? "未找到 Antigravity CLI"
+      : /upgrade required/i.test(message) ? "需要更新 Antigravity CLI" : "请检查 Antigravity 登录"
+    return { ...recovery("login", title, "请使用 v1.5.22 或更新的官方 CLI 登录订阅账号，并确认 agy usage 可用。"),
+      action: "local", actionLabel: "查看连接步骤" }
+  }
+  if (providerId === "deepseek" && /DeepSeek Platform (?:token|session expired)/i.test(message)) {
+    return configure("credentials", "需要更新 DeepSeek 平台会话", "请检查当前开放平台账号，并更新平台会话凭据。", "platformToken")
+  }
+  if (providerId === "mimo" && /MiMo access denied|MiMo API key invalid|No MiMo API key/i.test(message)) {
+    return configure("credentials", "需要检查 MiMo 连接", "请确认密钥类型和所选地区一致。")
+  }
   if (providerId === "muse" && /Connect Muse Code with Meta|Muse Code (?:connection is invalid|session expired)/i.test(message)) {
     return { ...configure("login", "需要连接 Meta 账号", "请在连接页完成 Meta 授权，再检查 Muse Code 用量。"), actionLabel: "连接 Meta 账号" }
   }
@@ -113,6 +131,9 @@ export function getPluginRecovery(message: string, providerId?: string, capabili
         ? "请在服务商设置中补充 API Key，然后重试。"
         : loginAdvice(providerId)
     return recovery("credentials", "缺少连接凭据", advice)
+  }
+  if (providerId === "copilot" && message.startsWith("Token invalid.")) {
+    return recovery("login", "登录凭据失效", loginAdvice(providerId))
   }
   if (/not logged in|OpenCode Go not detected\. Log in with OpenCode Go first/i.test(message)) {
     return recovery("login", "尚未登录", loginAdvice(providerId))

@@ -1,6 +1,8 @@
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { useCallback, useEffect, useRef } from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { PluginMeta } from "@/lib/plugin-types"
+import { overviewLines } from "@/lib/overview-lines"
 import {
   getEnabledPluginIds,
   type PaceNotificationSettings,
@@ -11,6 +13,7 @@ import {
   commitDeliveredPaceNotifications,
   createPaceNotificationState,
   evaluatePaceNotification,
+  quotaObservation,
   type PaceNotificationMilestone,
   type PaceNotificationState,
 } from "@/lib/pace-notification-logic"
@@ -30,6 +33,7 @@ const notificationCopy: Record<
   { title: string; body: string }
 > = {
   almostOut: { title: "即将用尽", body: "当前周期的额度剩余不足 10%。" },
+  unusedBeforeReset: { title: "额度即将重置", body: "当前额度剩余超过 50%，将在 24 小时内重置。" },
   closeToLimit: { title: "接近上限", body: "按当前速度，预计将在重置前接近额度上限。" },
   runningOut: { title: "预计提前用尽", body: "按当前速度，额度预计会在重置前耗尽。" },
 }
@@ -42,18 +46,20 @@ export function usePaceNotifications({
   settings,
 }: UsePaceNotificationsArgs) {
   const statesRef = useRef(new Map<string, PaceNotificationState>())
-  const inputsRef = useRef({ pluginsMeta, pluginSettings, pluginStates, settings })
+  const inputsRef = useRef<UsePaceNotificationsArgs | null>(null)
   const queueRef = useRef(Promise.resolve())
   const successfulRevisionsRef = useRef(new Map<string, number | null>())
 
   useEffect(() => {
-    inputsRef.current = { pluginsMeta, pluginSettings, pluginStates, settings }
-  }, [pluginSettings, pluginStates, pluginsMeta, settings])
+    inputsRef.current = { supported, pluginsMeta, pluginSettings, pluginStates, settings }
+    return () => { inputsRef.current = null }
+  }, [supported, pluginSettings, pluginStates, pluginsMeta, settings])
 
   const evaluate = useCallback(() => {
     if (!supported) return
     queueRef.current = queueRef.current.then(async () => {
       const inputs = inputsRef.current
+      if (!inputs?.supported) return
       const names = new Map(inputs.pluginsMeta.map((plugin) => [plugin.id, plugin.name]))
       const enabledIds = new Set(
         inputs.pluginSettings ? getEnabledPluginIds(inputs.pluginSettings) : []
@@ -62,34 +68,29 @@ export function usePaceNotifications({
       const nowMs = Date.now()
 
       for (const [providerId, pluginState] of Object.entries(inputs.pluginStates)) {
-        if (!enabledIds.has(providerId) || !pluginState.data) continue
-        for (const [index, line] of pluginState.data.lines.entries()) {
-          if (
-            line.type !== "progress" ||
-            !Number.isFinite(line.used) ||
-            !Number.isFinite(line.limit) ||
-            line.used < 0 ||
-            line.limit <= 0
-          ) continue
-
-          const key = `${providerId}:${index}:${line.label}`
+        if (providerId === ANTIGRAVITY_CLI || !enabledIds.has(providerId) || !pluginState.data) continue
+        for (const line of overviewLines(providerId, pluginState.data.lines)) {
+          if (line.type !== "progress") continue
+          const key = `${providerId}:${line.label}`
           seen.add(key)
-          const resetsAtMs = line.resetsAt ? Date.parse(line.resetsAt) : null
+          // Preserve the previous baseline and deliveries while displaying an older snapshot.
+          if (pluginState.loading || pluginState.error || pluginState.lastUpdatedAt === null) continue
+          const observation = quotaObservation(line, nowMs)
+          if (!observation) continue
           const evaluation = evaluatePaceNotification(
-            {
-              used: line.used,
-              limit: line.limit,
-              resetsAtMs: resetsAtMs !== null && Number.isFinite(resetsAtMs) ? resetsAtMs : null,
-              periodDurationMs: line.periodDurationMs ?? null,
-              nowMs,
-            },
+            observation,
             statesRef.current.get(key) ?? createPaceNotificationState(),
             inputs.settings
           )
 
           const delivered = new Set<PaceNotificationMilestone>()
           for (const milestone of evaluation.candidates) {
-            if (!isTauri()) continue
+            // The previous post may still have been in flight during a disable or account change.
+            const current = inputsRef.current
+            if (!current?.supported || !current.settings[milestone] ||
+              current.pluginStates[providerId] !== pluginState ||
+              !current.pluginSettings || !getEnabledPluginIds(current.pluginSettings).includes(providerId) ||
+              !isTauri()) continue
             const copy = notificationCopy[milestone]
             try {
               await invoke("post_pace_notification", {
@@ -118,19 +119,23 @@ export function usePaceNotifications({
   }, [supported])
 
   useEffect(() => {
-    let hasNewSuccessfulData = false
+    let snapshotsChanged = false
     const currentIds = new Set(Object.keys(pluginStates))
     for (const [providerId, state] of Object.entries(pluginStates)) {
       const previousRevision = successfulRevisionsRef.current.get(providerId)
-      if (state.lastUpdatedAt !== null && state.lastUpdatedAt !== previousRevision) {
+      if (state.lastUpdatedAt !== previousRevision) {
         successfulRevisionsRef.current.set(providerId, state.lastUpdatedAt)
-        hasNewSuccessfulData = true
+        // Clearing an account snapshot must also discard its notification baseline.
+        snapshotsChanged = true
       }
     }
     for (const providerId of successfulRevisionsRef.current.keys()) {
-      if (!currentIds.has(providerId)) successfulRevisionsRef.current.delete(providerId)
+      if (!currentIds.has(providerId)) {
+        successfulRevisionsRef.current.delete(providerId)
+        snapshotsChanged = true
+      }
     }
-    if (hasNewSuccessfulData) evaluate()
+    if (snapshotsChanged) evaluate()
   }, [evaluate, pluginStates])
 
   useEffect(() => {

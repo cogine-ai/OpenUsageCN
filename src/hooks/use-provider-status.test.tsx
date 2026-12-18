@@ -76,6 +76,32 @@ describe("useProviderStatus", () => {
     expect(second.result.current?.level).toBe("degraded")
   })
 
+  it("shows a check completed while the replacement panel was hidden without polling again", async () => {
+    vi.useFakeTimers()
+    const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false)
+    const incident = { level: "outage", description: "Major outage", updatedAt: null }
+    let complete!: () => void
+    const pending = new Promise((resolve) => {
+      complete = () => resolve(incident)
+    })
+    invokeMock.mockReturnValueOnce(pending).mockResolvedValue(incident)
+
+    const first = renderHook(() => useProviderStatus("status-hidden", statusPage))
+    first.unmount()
+    visibility.mockReturnValue(true)
+    const { result } = renderHook(() => useProviderStatus("status-hidden", statusPage))
+    complete()
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(result.current).toBeNull()
+
+    visibility.mockReturnValue(false)
+    act(() => { document.dispatchEvent(new Event("visibilitychange")) })
+    expect(result.current).toEqual(incident)
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+    await act(() => vi.advanceTimersByTimeAsync(240_000))
+    expect(invokeMock).toHaveBeenCalledTimes(2)
+  })
+
   it("keeps the last successful status when a later check fails", async () => {
     vi.useFakeTimers()
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -160,4 +186,33 @@ describe("useProviderStatus", () => {
     })
     expect(result.current?.level).toBe("operational")
   })
+})
+
+it("suspends service status checks in the background and shares a fresh result across panels", async () => {
+  vi.useFakeTimers()
+  let hidden = true
+  const visibility = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden)
+  try {
+    invokeMock.mockReset().mockResolvedValue({ level: "operational", description: "OK", updatedAt: null })
+    const first = renderHook(() => useProviderStatus("idle-check", statusPage))
+    await act(() => vi.advanceTimersByTimeAsync(600000))
+    expect(invokeMock).not.toHaveBeenCalled()
+    hidden = false
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await flushPromises() })
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+    first.unmount()
+    renderHook(() => useProviderStatus("idle-check", statusPage))
+    await act(flushPromises)
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+    hidden = true
+    act(() => { document.dispatchEvent(new Event("visibilitychange")) })
+    await act(() => vi.advanceTimersByTimeAsync(600000))
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+    hidden = false
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await flushPromises() })
+    expect(invokeMock).toHaveBeenCalledTimes(2)
+  } finally {
+    visibility.mockRestore()
+    vi.useRealTimers()
+  }
 })

@@ -15,7 +15,7 @@
 - If a newer refresh cannot start, the latest earlier refresh that is still running remains responsible for that provider. A start error is shown only when no running refresh can take over.
 - An older batch finishing does not end the loading state of a newer refresh.
 - `useProviderStatus` keeps the latest successful status-page result per supported provider; failed checks are logged without being shown as provider incidents.
-- `usePaceNotifications` keeps in-memory per-metric notification state. A provider is primed on its first successful data, removed when disabled, and re-armed after recovery or a real reset window.
+- `usePaceNotifications` keeps notification state in memory for each provider and metric. The first successful reading sets a baseline. Disabling the provider or clearing its account snapshot discards that baseline. Unused quota can trigger once per reset window. Other alerts can also trigger again after recovery.
 - `selectedPlugin` is computed by `useAppPluginViews`.
 
 ## Main data flow
@@ -81,6 +81,7 @@
 
 - An explicit provider connection check waits for its own result and accepts only the current provider batch. Starting a newer check cancels the previous verification. Missing results, failed starts and a two-minute timeout do not count as connected. Late valid probe results can still update quota state after a verification timeout.
 - Save And Check and credential removal start a check after successful persistence, even if the connection page closes. An explicit check may run for a disabled provider and never changes its enable switch.
+- If saving or removing a credential fails, an ongoing refresh can still finish and the user can retry. A successful change discards any late result from the previous connection.
 - Claude's cached rate-limited output remains old data. It does not advance the last successful update time or become a new connection success.
 - A shortcut change registers and saves the candidate before replacing the existing binding. The existing binding still responds during saving. Recording pauses its panel action without removing registration.
 - Failed changes keep the previous binding when it can be restored. A failed system unregister requires an app restart before more changes: candidate cleanup failure leaves the untouched previous binding active, while failure to unregister the previous binding marks it inactive. Startup format errors keep the saved value visible as inactive. All failures are logged and displayed.
@@ -90,3 +91,16 @@
 ## Kiro Source Changes
 
 Kiro selects the existing desktop sign-in first, or the CLI only when the desktop credential file is absent. Each refresh captures that selection; a source change rejects its late result. Cached Kiro results are tied to the selected sign-in files and CLI database/WAL state. Old cache entries without a verified source require a fresh read. Same-source errors can retain their previous values; a failed read after changing sources removes the previous source's values. CLI database changes can conservatively require another refresh. No CLI token or database is rewritten.
+
+## Antigravity
+
+The macOS app restores the last manual Antigravity reading with its original time. Enabling it,
+launching the app, refreshing all providers and crossing a reset time never run `agy`.
+A late cache read cannot overwrite a manual refresh. Disabling Antigravity hides its snapshots.
+
+## Service Status
+
+The app pauses status page checks while the panel is hidden and shares successful checks across
+views for five minutes. When the panel reopens, it immediately shows any fresh result, including
+a check that finished while the panel was hidden. An overdue check runs immediately. These
+checks are separate from provider quota refresh and notification timing.

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "mimo",
+  "name": "Xiaomi MiMo",
+  "version": "0.0.1",
+  "entry": "plugin.js",
+  "icon": "icon.svg",
+  "brandColor": "#FF6900",
+  "links": [{ "label": "MiMo Console", "url": "https://mimo.mi.com/platform" }],
+  "config": {
+    "fields": [
+      {
+        "id": "source", "type": "select", "label": "查询来源", "default": "china",
+        "options": [
+          { "value": "china", "label": "中国套餐" },
+          { "value": "singapore", "label": "新加坡套餐" },
+          { "value": "balance", "label": "API 余额" }
+        ]
+      },
+      {
+        "id": "apiKeyCn", "type": "secret", "required": true, "label": "中国区套餐 API Key",
+        "placeholder": "tp-...", "help": "在 MiMo 的 Token Plan 页面获取中国集群的专用密钥。",
+        "visibleWhen": { "field": "source", "values": ["china"] }
+      },
+      {
+        "id": "apiKeySgp", "type": "secret", "required": true, "label": "新加坡区套餐 API Key",
+        "placeholder": "tp-...", "help": "在 MiMo 的 Token Plan 页面获取新加坡集群的专用密钥。",
+        "visibleWhen": { "field": "source", "values": ["singapore"] }
+      },
+      {
+        "id": "apiKey", "type": "secret", "required": true, "label": "普通 API Key",
+        "placeholder": "sk-...", "help": "使用普通 API Key 查询按量付费账户的余额。",
+        "visibleWhen": { "field": "source", "values": ["balance"] }
+      }
+    ]
+  },
+  "lines": [
+    { "type": "progress", "label": "Token Plan", "scope": "overview", "primaryOrder": 1, "limitResource": { "key": "credits", "countUnit": "credits" } },
+    { "type": "text", "label": "Used", "scope": "detail" },
+    { "type": "text", "label": "Total", "scope": "detail" },
+    { "type": "text", "label": "Remaining", "scope": "detail" },
+    { "type": "text", "label": "Period Ends", "scope": "detail" },
+    { "type": "text", "label": "Balance", "scope": "overview" },
+    { "type": "text", "label": "Cash", "scope": "detail" },
+    { "type": "text", "label": "Gift", "scope": "detail" },
+    { "type": "text", "label": "Available Credit", "scope": "detail" },
+    { "type": "text", "label": "Source", "scope": "detail" }
+  ]
+}

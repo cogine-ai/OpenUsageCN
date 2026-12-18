@@ -27,12 +27,20 @@ openusage codex --force
 
 Standard output contains compact JSON only. Refresh diagnostics go to standard error, so scripts can parse stdout directly.
 
+During a batch refresh, the CLI checks and caches each configured provider's result as it arrives.
+It prints one JSON response after all providers finish.
+
 Without `--force`, snapshots newer than five minutes are reused. Missing or stale providers are refreshed with the same plugin engine, credentials, provider settings, proxy configuration, and active account selection as the app. Account-aware providers publish only the selected account; the CLI does not aggregate accounts or return account metadata. Successful results are written to the shared disk cache for later CLI runs and the app's next launch; an already-running app updates after its own refresh. A failed refresh does not replace the last successful snapshot for the same account. If the selected account changes or its stored snapshot is unreadable, the previous account's projection is removed instead of being returned as the selected account. If the account registry itself is unavailable, the last projection remains with an error. Cursor Model Usage history remains detail-only and is not loaded by the CLI.
 
 Codex and Claude local-log history is also detail-only. Reading or refreshing quota from the CLI never starts a local-history scan. In Codex details, choose **用量历史 → 本机估算 → 加载本机估算**; Claude keeps its **Load Local History** action.
 
-`openusage antigravity` returns an unknown-provider error. Use `/usage` in the Antigravity CLI to
-view that account's quota.
+Antigravity is an exception. Enable it in Settings first. Use `openusage antigravity-cli`
+to read the last snapshot or `openusage antigravity-cli --force` to request a live reading
+from [the official CLI](providers/antigravity.md). Missing or expired snapshots never trigger an
+automatic call. Global `--force` and `guard` only read the cache for this provider. Its five windows
+are specific to model groups, so `guard` returns `window_unavailable` for generic session or
+weekly checks. Read the individual resource keys with `openusage antigravity-cli`. Do not schedule
+live readings. The retired `antigravity` identifier is still unavailable.
 
 Cursor's merged-account prepaid balance is shown in the app, while the CLI reports supported
 numeric limits for that account.

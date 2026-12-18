@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "antigravity-cli",
+  "name": "Antigravity",
+  "version": "0.0.1",
+  "entry": "plugin.js",
+  "icon": "icon.svg",
+  "brandColor": "#4285F4",
+  "links": [{ "label": "Antigravity CLI", "url": "https://antigravity.google/docs/cli/commands/usage/" }],
+  "lines": [
+    { "type": "progress", "label": "Gemini 5h", "scope": "overview", "primaryOrder": 1, "limitResource": { "key": "gemini5h" } },
+    { "type": "progress", "label": "Gemini Weekly", "scope": "overview", "primaryOrder": 2, "period": "weekly", "limitResource": { "key": "geminiWeekly" } },
+    { "type": "progress", "label": "Argon Weekly", "scope": "overview", "primaryOrder": 3, "limitResource": { "key": "argonWeekly" } },
+    { "type": "progress", "label": "Other 5h", "scope": "overview", "primaryOrder": 4, "limitResource": { "key": "other5h" } },
+    { "type": "progress", "label": "Other Weekly", "scope": "overview", "primaryOrder": 5, "limitResource": { "key": "otherWeekly" } }
+  ]
+}

@@ -282,3 +282,23 @@ fn cursor_guard_weekly_uses_shared_quota_and_never_substitutes_grok_or_monthly_t
         assert!(err.is_empty());
     }
 }
+
+#[test]
+fn antigravity_guard_cannot_force_a_live_quota_call() {
+    let mut called = false;
+    let mut out = vec![];
+    let mut err = vec![];
+    execute(
+        &["antigravity-cli", "--force"].map(String::from),
+        |provider, force| {
+            called = true;
+            assert_eq!(provider, Some("antigravity-cli"));
+            assert!(!force);
+            Err(LimitsReadError::AntigravityDisabled)
+        },
+        &mut out,
+        &mut err,
+    );
+    assert!(called);
+    assert!(String::from_utf8_lossy(&err).contains("Antigravity"));
+}

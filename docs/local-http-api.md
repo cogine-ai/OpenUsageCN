@@ -53,14 +53,16 @@ Example:
 
 `providers.cached` and `cache.ready` only count enabled providers that would appear in `GET /v1/usage`. `cache.ready` is `false` on a clean launch until at least one enabled provider has refreshed successfully. That is not a service failure.
 
-The Windows MVP reports sixteen known providers: Codex, BigModel CN, OpenAI API, OpenRouter, Z.ai, DeepSeek, Moonshot, Ollama Cloud, Doubao, xAI, Claude Platform, WorkBuddy, Trae CN, LiteLLM, SiliconFlow, and Muse Code.
+The Windows MVP reports seventeen known providers: Codex, BigModel CN, OpenAI API, OpenRouter, Z.ai, DeepSeek, Moonshot, Ollama Cloud, Doubao, xAI, Claude Platform, WorkBuddy, Trae CN, LiteLLM, SiliconFlow, Xiaomi MiMo, and Muse Code.
 
 MiniMax China Web may return `session` and `weekly`; an Unlimited lane is display text, not zero usage.
 Perplexity website subscription resources (`subscriptionCredits`, `purchasedCredits`,
 `promotionalCredits`, `organizationCredits`) are distinct from desktop/API credits.
 They retain the service's credit units; a member cap is not an organization balance.
 
-Antigravity is unavailable through the API. Requests scoped to `antigravity` return `404`.
+On macOS, `antigravity-cli` exposes the last manual reading after you enable Antigravity.
+The server never launches the CLI. Check the timestamp and stale status before using a cached
+reading. The old `antigravity` identifier remains unavailable.
 
 Server Reports are separate on-demand data and are not exposed by these cached quota routes.
 OpenRouter's displayed management-Key aggregates and BYOK text are not silently converted into a
@@ -213,6 +215,7 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `codex` | `session`, `weekly`, `spark`, `sparkWeekly`, `codeReview` |
 | `copilot` | `premiumCredits`, `chat`, `completions` |
 | `cursor` | `credits`, `totalUsage`, `weekly`, `requests`, `autoUsage`, `apiUsage`, `grokBotUsage`, `onDemand` |
+| `antigravity-cli` | `gemini5h`, `geminiWeekly`, `argonWeekly`, `other5h`, `otherWeekly` |
 | `deepseek` | None; balance is text in `/v1/usage` |
 | `devin` | `weekly`, `daily` |
 | `doubao` | `codingSession`, `codingWeekly`, `codingMonthly`, `agentSession`, `agentWeekly`, `agentMonthly` |
@@ -220,8 +223,9 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `gemini` | `pro`, `flash`, `flashLite` |
 | `grok` | `creditsUsed` |
 | `jetbrains-ai-assistant` | `quota` |
-| `kimi` | `session`, `weekly` |
+| `kimi` | `session`, `weekly`, `monthly` |
 | `kiro` | `credits`, `bonusCredits`, `overageCredits` |
+| `mimo` | `credits` (Token Plan only) |
 | `minimax` | `session`, `weekly` |
 | `moonshot` | None; balance is text in `/v1/usage` |
 | `ollama` | `monthly`, `session`, `weekly` when returned by the selected Cookie or API Key source |
@@ -233,6 +237,9 @@ On Windows, only the ten Windows MVP providers are present; the rest of this tab
 | `synthetic` | `fiveHour`, `mana`, `subscription`, `freeToolCalls`, `search`, `planWeekly` |
 | `xai` | None; billing balance and spend are text in `/v1/usage` |
 | `zai` | `session`, `weekly`, `webSearches` |
+
+When Kimi reports an exhausted, active monthly pool, only the monthly limit is exported.
+Copilot omits the Premium reading if the usage counters contradict each other.
 
 ## Filtering and Caching Behavior
 
@@ -318,7 +325,7 @@ The API is read-only and binds only to loopback. It does not expose provider cre
 OpenUsageCN rejects non-loopback `Host` headers and only grants browser CORS reads to loopback or app origins. This reduces DNS rebinding exposure from browser pages. Keep local integrations pointed at `http://127.0.0.1:6736` or `http://localhost:6736`.
 
 
-Claude Platform、WorkBuddy、Trae CN、LiteLLM、SiliconFlow 和 Muse Code 的缓存只用于产生该次结果的连接。更换配置或环境来源后，旧账号读数不会作为新连接的结果；需要重新刷新。无法确认来源的旧缓存同样需要刷新，不按零额度处理。修改 shell 环境变量后请重启应用。
+Claude Platform、WorkBuddy、Trae CN、LiteLLM、SiliconFlow、Muse Code、MiMo、OpenCode Go、DeepSeek 和 xAI 的缓存只用于产生该次结果的连接。保存或清除凭据失败时，原连接仍可使用上次成功刷新的用量。更换配置或环境来源后，需要重新刷新。无法确认来源的缓存不会显示为零额度。修改 shell 环境变量后请重启应用。
 
 
 Kiro exports independent `credits`, `overageCredits` and `bonusCredits` resources when those quantities are verified. They are not added together. Bonus expiry is display text, not a refill/reset. Kiro cache entries follow the selected desktop/CLI source; changing that source requires a fresh result.

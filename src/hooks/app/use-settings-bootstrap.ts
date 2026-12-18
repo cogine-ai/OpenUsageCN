@@ -1,3 +1,4 @@
+import { allowsBatchRefresh } from "@/lib/manual-usage"
 import { useCallback, useEffect } from "react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import {
@@ -194,7 +195,8 @@ export function useSettingsBootstrap({
           setDisplayMode(storedDisplayMode)
           setResetTimerDisplayMode(storedResetTimerDisplayMode)
           setTimeFormatMode(storedTimeFormatMode)
-          const enabledIds = getEnabledPluginIds(pluginSettings)
+          const enabledIds = getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh)
+          if (!enabledIds.length) return
           setLoadingForPlugins(enabledIds)
           try {
             await startBatch(enabledIds)

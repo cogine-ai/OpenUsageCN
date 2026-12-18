@@ -174,23 +174,33 @@ pub(crate) fn uses_legacy_primary() -> Result<bool, String> {
     Ok(store::read()?.primary == Primary::Legacy)
 }
 
-pub(crate) fn with_legacy_configuration_change(
-    work: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
-    let _guard = store::lock()?;
-    let mut stored = store::read()?;
-    stored.legacy.revision = stored
-        .legacy
-        .revision
-        .checked_add(1)
-        .ok_or_else(store::changed)?;
-    stored.legacy.configuration_generation = None;
-    stored.legacy.snapshot = None;
-    stored.legacy.last_updated_at = None;
-    stored.legacy.error = None;
-    let projection_changed = stored.primary == Primary::Legacy;
-    store::write(&mut stored, projection_changed)?;
-    work()
+/// Keep the account lock across the credential check, invalidation and file replacement.
+pub(crate) struct LegacyConfigurationChange {
+    _guard: store::StoreGuard<'static>,
+}
+
+impl LegacyConfigurationChange {
+    pub(crate) fn lock() -> Result<Self, String> {
+        Ok(Self {
+            _guard: store::lock()?,
+        })
+    }
+
+    pub(crate) fn commit<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        let mut stored = store::read()?;
+        stored.legacy.revision = stored
+            .legacy
+            .revision
+            .checked_add(1)
+            .ok_or_else(store::changed)?;
+        stored.legacy.configuration_generation = None;
+        stored.legacy.snapshot = None;
+        stored.legacy.last_updated_at = None;
+        stored.legacy.error = None;
+        let projection_changed = stored.primary == Primary::Legacy;
+        store::write(&mut stored, projection_changed)?;
+        write()
+    }
 }
 
 #[cfg(test)]

@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core"
+import { ANTIGRAVITY_CLI } from "@/lib/manual-usage"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { PluginOutput } from "@/lib/plugin-types"
 import type { PluginState } from "@/hooks/app/types"
@@ -6,11 +8,12 @@ import { ISOLATED_CONFIG_PROVIDERS, PROVIDER_CONFIG_CHANGED } from "@/lib/provid
 import { probeFailure } from "@/lib/probe-failure"
 
 type UseProbeStateArgs = {
+  antigravityEnabled?: boolean
   onProbeResult?: () => void
 }
 
 /** Track current checks while retaining the last successful quota and its actual freshness. */
-export function useProbeState({ onProbeResult }: UseProbeStateArgs) {
+export function useProbeState({ onProbeResult, antigravityEnabled }: UseProbeStateArgs) {
   const [pluginStates, setPluginStates] = useState<Record<string, PluginState>>({})
 
   const pluginStatesRef = useRef(pluginStates)
@@ -32,6 +35,31 @@ export function useProbeState({ onProbeResult }: UseProbeStateArgs) {
     []
   )
 
+  // Reopen the last manual result without querying the CLI or giving it a new timestamp.
+  useEffect(() => {
+    if (!antigravityEnabled) return
+    let active = true
+    type Snapshot = Omit<PluginOutput, "iconUrl"> & { fetchedAt: string }
+    invoke<Snapshot | null>("get_antigravity_snapshot").then((snapshot) => {
+      if (!active || !snapshot || pluginStatesRef.current[ANTIGRAVITY_CLI]) return
+      const { fetchedAt, ...row } = snapshot
+      const lastUpdatedAt = Date.parse(fetchedAt)
+      if (row.providerId !== ANTIGRAVITY_CLI || !Number.isFinite(lastUpdatedAt)) {
+        throw new Error("Invalid Antigravity snapshot")
+      }
+      updatePluginStates((prev) => ({
+        ...prev,
+        [ANTIGRAVITY_CLI]: {
+          data: { ...row, iconUrl: "" }, loading: false, error: null, lastUpdatedAt, lastManualRefreshAt: null,
+        },
+      }))
+      onProbeResult?.()
+    }).catch((error) => {
+      console.error("Failed to restore Antigravity usage", error)
+    })
+    return () => { active = false }
+  }, [antigravityEnabled, onProbeResult, updatePluginStates])
+
   // A saved replacement credential must never inherit another account's quota.
   useEffect(() => {
     const changed = (event: Event) => {
@@ -45,10 +73,11 @@ export function useProbeState({ onProbeResult }: UseProbeStateArgs) {
         if (!existing) return previous
         return { ...previous, [id]: { ...existing, data: null, loading: targeted?.preserveLoading ? existing.loading : false, lastUpdatedAt: null, lastManualRefreshAt: null } }
       })
+      onProbeResult?.()
     }
     window.addEventListener(PROVIDER_CONFIG_CHANGED, changed)
     return () => window.removeEventListener(PROVIDER_CONFIG_CHANGED, changed)
-  }, [updatePluginStates])
+  }, [onProbeResult, updatePluginStates])
 
   /** Drop the previous account's data when the backend commits a selection. */
   const clearAccountUsage = useCallback((id: string) => {
@@ -96,7 +125,8 @@ export function useProbeState({ onProbeResult }: UseProbeStateArgs) {
       }
       return next
     })
-  }, [updatePluginStates])
+    onProbeResult?.()
+  }, [onProbeResult, updatePluginStates])
 
   /** Record a failed check while preserving previously retrieved data and successful refresh times. */
   const setErrorForPlugins = useCallback((ids: string[], error: string) => {
@@ -116,7 +146,9 @@ export function useProbeState({ onProbeResult }: UseProbeStateArgs) {
       }
       return next
     })
-  }, [updatePluginStates])
+    // A batch that failed to start will not send a result to redraw the tray.
+    onProbeResult?.()
+  }, [onProbeResult, updatePluginStates])
 
   /** Distinguish real success from errors and cached Claude rate-limit data when recording freshness. */
   const handleProbeResult = useCallback(

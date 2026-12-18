@@ -1,23 +1,10 @@
 import { useAppUiStore } from "@/stores/app-ui-store"
 import { OllamaOverview } from "@/components/ollama-overview"
 import { ProviderCard } from "@/components/provider-card"
-import type { MetricLine, ManifestLine, PluginDisplayState } from "@/lib/plugin-types"
+import { QuotaAttention } from "@/components/quota-attention"
+import { overviewLines } from "@/lib/overview-lines"
+import type { PluginDisplayState } from "@/lib/plugin-types"
 import type { DisplayMode, ResetTimerDisplayMode, TimeFormatMode } from "@/lib/settings"
-
-/** Omits Cursor's percentage total only when both independent monthly pools are available. */
-function overviewLines<T extends MetricLine | ManifestLine>(
-  providerId: string, lines: T[], available: (MetricLine | ManifestLine)[] = lines
-): T[] {
-  if (providerId !== "cursor") return lines
-  const hasMonthlyPools = ["Cursor Models", "Other Models"].every((label) =>
-    available.some((line) => line.type === "progress" && line.label === label)
-  )
-  const hasDollarTotal = available.some((line) =>
-    line.type === "progress" && line.label === "Total usage" &&
-    "format" in line && line.format.kind === "dollars"
-  )
-  return hasMonthlyPools && !hasDollarTotal ? lines.filter((line) => line.label !== "Total usage") : lines
-}
 
 interface OverviewPageProps {
   plugins: PluginDisplayState[]
@@ -48,6 +35,7 @@ export function OverviewPage({
 
   return (
     <div>
+      <QuotaAttention plugins={plugins} />
       {plugins.map((plugin, index) => plugin.meta.id === "ollama" ? (
         <OllamaOverview key="ollama" refreshing={plugin.loading} showSeparator={index < plugins.length - 1} displayMode={displayMode} resetTimerDisplayMode={resetTimerDisplayMode} timeFormatMode={timeFormatMode} onResetTimerDisplayModeToggle={onResetTimerDisplayModeToggle} />
       ) : (

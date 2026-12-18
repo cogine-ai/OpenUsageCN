@@ -268,7 +268,7 @@ describe("codex plugin", () => {
 
     const plugin = await loadPlugin()
     const result = plugin.probe(ctx)
-    expect(result.plan).toBe("Pro 20x")
+    expect(result.plan).toBe("Pro")
     expect(result.lines.find((line) => line.label === "5小时")).toBeTruthy()
     expect(result.lines.find((line) => line.label === "每周")).toBeTruthy()
     const credits = result.lines.find((line) => line.label === "点数")
@@ -332,7 +332,7 @@ describe("codex plugin", () => {
     nowSpy.mockRestore()
   })
 
-  it("maps prolite plan to Pro 5x", async () => {
+  it("maps prolite plan to Pro Lite", async () => {
     const ctx = makeCtx()
     ctx.host.fs.writeText("~/.codex/auth.json", JSON.stringify({
       tokens: { access_token: "token" },
@@ -356,7 +356,7 @@ describe("codex plugin", () => {
 
     const plugin = await loadPlugin()
     const result = plugin.probe(ctx)
-    expect(result.plan).toBe("Pro 5x")
+    expect(result.plan).toBe("Pro Lite")
     expect(result.lines.find((line) => line.label === "5小时")).toBeTruthy()
     expect(result.lines.find((line) => line.label === "每周")).toBeTruthy()
     const credits = result.lines.find((line) => line.label === "点数")
@@ -364,9 +364,15 @@ describe("codex plugin", () => {
     expect(credits.value).toBe("$4.00 · 100 点数")
   })
 
-  it.each(["  Pro_LiTe  ", "  PRO-lite  "])(
-    "maps the %s plan alias to Pro 5x",
-    async (planType) => {
+  it.each([
+    ["  Pro_LiTe  ", "Pro Lite"],
+    ["  PRO-lite  ", "Pro Lite"],
+    [" PRO ", "Pro"],
+    ["Pro 100", "Pro 100"],
+    ["Pro 10x", "Pro 10x"],
+  ])(
+    "shows reported Codex plan %s as %s without inventing a multiplier",
+    async (planType, expected) => {
       const ctx = makeCtx()
       ctx.host.fs.writeText("~/.codex/auth.json", JSON.stringify({
         tokens: { access_token: "token" },
@@ -385,7 +391,7 @@ describe("codex plugin", () => {
       })
 
       const plugin = await loadPlugin()
-      expect(plugin.probe(ctx).plan).toBe("Pro 5x")
+      expect(plugin.probe(ctx).plan).toBe(expected)
     }
   )
 

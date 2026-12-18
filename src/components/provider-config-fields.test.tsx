@@ -48,6 +48,19 @@ afterEach(() => {
 })
 
 describe("ProviderConfigFields", () => {
+  it("keeps the previous OpenCode Go key when its replacement fails verification", async () => {
+    const onSaved = vi.fn()
+    providerConfigMocks.saveProviderConfig.mockRejectedValueOnce("Rejected")
+    render(<ProviderConfigFields pluginId="opencode-go" fields={[secretField]} initialView={{
+      values: { apiKey: { type: "secret", configured: true, hint: "…orig" } },
+    }} onSaved={onSaved} />)
+    await userEvent.type(screen.getByLabelText("API Key"), "bad-go")
+    await userEvent.click(screen.getByRole("button", { name: "验证并保存" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("原连接未更改")
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("API Key")).toHaveValue("bad-go")
+  })
+
   it("waits for a nonblank required credential before submitting", async () => {
     render(<ProviderConfigFields pluginId="provider" fields={[{ ...secretField, required: true }]} onSaved={vi.fn()} />)
     const input = await screen.findByLabelText("API Key")
@@ -145,7 +158,7 @@ describe("ProviderConfigFields", () => {
   it("saves values and notifies parent after reload", async () => {
     const onSaved = vi.fn()
     providerConfigMocks.getProviderConfig
-      .mockResolvedValueOnce({ values: {} })
+      .mockResolvedValueOnce({ values: {}, revision: "initial" })
       .mockResolvedValueOnce({
         values: {
           apiKey: { type: "secret", configured: true, hint: "...wxyz" },
@@ -167,7 +180,7 @@ describe("ProviderConfigFields", () => {
     await waitFor(() => {
       expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledWith("bigmodel-cn", {
         apiKey: "new-secret-key",
-      })
+      }, "initial")
     })
     expect(providerConfigMocks.getProviderConfig).toHaveBeenCalledTimes(2)
     expect(onSaved).toHaveBeenCalledWith("bigmodel-cn")
@@ -180,6 +193,7 @@ describe("ProviderConfigFields", () => {
     const onSaved = vi.fn()
     providerConfigMocks.getProviderConfig
       .mockResolvedValueOnce({
+        revision: "saved",
         values: {
           apiKey: { type: "secret", configured: true, hint: "...abcd" },
         },
@@ -200,7 +214,8 @@ describe("ProviderConfigFields", () => {
     await waitFor(() => {
       expect(providerConfigMocks.deleteProviderConfigField).toHaveBeenCalledWith(
         "bigmodel-cn",
-        "apiKey"
+        "apiKey",
+        "saved"
       )
     })
     expect(onSaved).toHaveBeenCalledWith("bigmodel-cn")
@@ -219,7 +234,7 @@ describe("ProviderConfigFields", () => {
     await userEvent.click(await screen.findByRole("button", { name: "清除 API Key" }))
 
     expect(await screen.findByText("已清除 · 缺少连接凭据")).toBeVisible()
-    expect(providerConfigMocks.deleteProviderConfigField).toHaveBeenCalledWith("provider", "apiKey")
+    expect(providerConfigMocks.deleteProviderConfigField).toHaveBeenCalledWith("provider", "apiKey", undefined)
     expect(onSaved).toHaveBeenCalledWith("provider")
     expect(screen.queryByText("连接成功")).toBeNull()
     expect(screen.queryByText(/无法清除凭据/)).toBeNull()
@@ -257,7 +272,7 @@ describe("ProviderConfigFields", () => {
     await screen.findByLabelText("API Key")
     await userEvent.type(screen.getByLabelText("API Key"), "new-secret")
     await userEvent.click(screen.getByRole("button", { name: "保存并检查" }))
-    expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledWith("provider", { apiKey: "new-secret" })
+    expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledWith("provider", { apiKey: "new-secret" }, undefined)
     expect(onSaved).not.toHaveBeenCalled()
     unmount()
     await act(async () => { finishSave(); await persistence })
@@ -357,7 +372,7 @@ describe("ProviderConfigFields", () => {
     await screen.findByLabelText("API Key")
     expect(screen.queryByLabelText("Cookie")).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "保存并检查" }))
-    expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledWith("provider", {source:"api-key",apiKey:""})
+    expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledWith("provider", {source:"api-key",apiKey:""}, undefined)
   })
 
   it("retains unsaved input for another method after saving the selected method", async () => {
@@ -374,7 +389,7 @@ describe("ProviderConfigFields", () => {
     await userEvent.click(screen.getByRole("button", { name: "保存并检查" }))
 
     expect(await screen.findByText("连接成功")).toBeVisible()
-    expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledExactlyOnceWith("provider", { source: "api-key", apiKey: "selected-key" })
+    expect(providerConfigMocks.saveProviderConfig).toHaveBeenCalledExactlyOnceWith("provider", { source: "api-key", apiKey: "selected-key" }, undefined)
     expect(screen.getByLabelText("API Key")).toHaveValue("")
     await userEvent.click(screen.getByRole("radio", { name: "Cookie" }))
     expect(screen.getByLabelText("Cookie")).toHaveValue("unsaved-cookie")

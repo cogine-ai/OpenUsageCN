@@ -25,15 +25,6 @@ impl LatestProbeBatches {
         }
     }
 
-    /// A configuration barrier is not a frontend probe and must not erase its causal ID.
-    pub(crate) fn invalidate_provider(&self, batch_id: &str, provider_id: &str) {
-        self.owners
-            .lock()
-            .expect("latest probe batches poisoned")
-            .latest_by_provider
-            .insert(provider_id.to_owned(), batch_id.to_owned());
-    }
-
     /// No probe can begin or publish between credential commit and its invalidation event.
     pub(crate) fn with_connection_commit<R>(
         &self,
@@ -194,7 +185,10 @@ mod tests {
             )
             .is_err());
         assert_eq!(batches.commit_if_latest("login-b", "muse", || ()), Some(()));
-        batches.invalidate_provider("config-change", "muse");
+        batches
+            .with_connection_commit("muse", "config-change", || Ok(()), |_| {})
+            .unwrap();
+        assert_eq!(batches.commit_if_latest("login-b", "muse", || ()), None);
         batches
             .with_connection_commit(
                 "muse",

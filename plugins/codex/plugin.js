@@ -477,8 +477,8 @@
     const rawPlan = typeof planType === "string" ? planType.trim() : ""
     if (!rawPlan) return null
     const normalizedPlan = rawPlan.toLowerCase()
-    if (["prolite", "pro_lite", "pro-lite"].includes(normalizedPlan)) return "Pro 5x"
-    if (normalizedPlan === "pro") return "Pro 20x"
+    if (["prolite", "pro_lite", "pro-lite"].includes(normalizedPlan)) return "Pro Lite"
+    if (normalizedPlan === "pro") return "Pro"
     return ctx.fmt.planLabel(rawPlan) || null
   }
 

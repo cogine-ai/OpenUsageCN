@@ -1,3 +1,4 @@
+import { allowsBatchRefresh } from "@/lib/manual-usage"
 import { useCallback } from "react"
 import { applyGlobalShortcut } from "@/lib/global-shortcut"
 import {
@@ -38,7 +39,7 @@ export function useSettingsSystemActions({
     setAutoUpdateInterval(value)
 
     if (pluginSettings) {
-      const enabledIds = getEnabledPluginIds(pluginSettings)
+      const enabledIds = getEnabledPluginIds(pluginSettings).filter(allowsBatchRefresh)
       if (enabledIds.length > 0) {
         setAutoUpdateNextAt(Date.now() + value * 60_000)
       } else {
