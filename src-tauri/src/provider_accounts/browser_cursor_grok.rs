@@ -43,19 +43,23 @@ pub(super) fn fetch_grok_usage(
     if !response.status().is_success() {
         return Err("HTTP response unsuccessful");
     }
-    if response
-        .content_length()
-        .is_some_and(|size| size > MAX_BODY_BYTES)
-    {
+    read_bounded_http_body(response, response.content_length(), MAX_BODY_BYTES)
+}
+
+pub(super) fn read_bounded_http_body(
+    response: &mut impl Read,
+    content_length: Option<u64>,
+    max_bytes: u64,
+) -> Result<Vec<u8>, &'static str> {
+    if content_length.is_some_and(|size| size > max_bytes) {
         return Err("response too large");
     }
     let mut body = Vec::new();
     response
-        .by_ref()
-        .take(MAX_BODY_BYTES + 1)
+        .take(max_bytes + 1)
         .read_to_end(&mut body)
         .map_err(|_| "response read failed")?;
-    if body.len() as u64 > MAX_BODY_BYTES {
+    if body.len() as u64 > max_bytes {
         body.fill(0);
         return Err("response too large");
     }
