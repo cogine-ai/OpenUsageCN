@@ -4,6 +4,61 @@
 
 暂无。
 
+## v0.6.55
+
+### New Features
+
+- macOS 菜单栏最多可固定 4 项额度或余额，切换页面时也能同时查看。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- 总览新增「需要关注」，集中显示即将用尽、消耗过快或临近重置仍有大量剩余的额度。macOS 可单独开启「额度闲置提醒」。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- 新增小米 MiMo，支持中国区和新加坡区的 Token Plan 积分、到期时间及 API 账户余额。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- macOS 恢复 Antigravity 额度查询。安装并登录官方 CLI 后，在设置中启用并单独手动刷新。默认关闭，后台和「刷新全部」不会调用 `agy`。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- 连接 DeepSeek 开放平台后可按需查看最近 30 个完整 UTC 日的用量。Claude 新增周额度分项，xAI 新增实时余额估算。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+
+### Bug Fixes
+
+- 修正 Copilot、Kimi 和 Codex 的额度显示，保留重置时间和用量相同的不同 Kimi 额度窗口。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- 修复切换账号或密钥后可能继续显示旧用量的问题。OpenCode Go 会重新核对登录凭据，Ollama 旧表单无法覆盖已在别处更新的连接。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- 修复 DeepSeek 缺少工具调用次数时模型用量不完整，以及刷新无法启动时菜单栏仍显示旧读数的问题。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+
+### Changes
+
+- 减少后台状态查询和菜单栏重复绘制。命令行批量刷新时，先保存已经返回的用量，无需等待较慢的服务。([#298](https://github.com/cogine-ai/OpenUsageCN/pull/298)) by @lc708
+- 移除 macOS 菜单栏和 Windows 系统托盘的悬停提示。([#297](https://github.com/cogine-ai/OpenUsageCN/pull/297)) by @lc708
+
+### 下载说明
+
+Windows 安装包未做 Authenticode 签名，可能触发 SmartScreen 警告，也可能被企业策略或 Smart App Control 阻止运行。请使用同一 Release 提供的 SHA-256 文件校验安装包。
+缺少 WebView2 Runtime 的电脑需要联网完成安装。
+
+### Changelog
+
+**Full Changelog** [v0.6.54...v0.6.55](https://github.com/cogine-ai/OpenUsageCN/compare/v0.6.54...v0.6.55)
+
+- [16ab6ff](https://github.com/cogine-ai/OpenUsageCN/commit/16ab6ff061b26d015fa679383971aff697a55778) 修正 Copilot、Kimi 和 Codex 的额度读数 by @lc708
+- [0f8e496](https://github.com/cogine-ai/OpenUsageCN/commit/0f8e496f05843229f3d9b064d3bb2a0f4a74d9b3) 移除菜单栏和系统托盘的悬停提示 by @lc708
+- [1aebe1e](https://github.com/cogine-ai/OpenUsageCN/commit/1aebe1eb7d963fdf9c8dff6971b71bc3811bbe41) 新增小米 MiMo、OpenCode Go 密钥校验和 xAI 余额估算 by @lc708
+- [0de7425](https://github.com/cogine-ai/OpenUsageCN/commit/0de7425a8efb02e89fd314fde2d7fe4988698826) 支持固定菜单栏指标并提示需要关注的额度 by @lc708
+- [ef1a5b9](https://github.com/cogine-ai/OpenUsageCN/commit/ef1a5b9e91a69eb7e63e8d7b78c42ed61e3a587d) 新增 DeepSeek 历史和 Claude 周额度分项，减少后台刷新开销 by @lc708
+- [fe7dbe7](https://github.com/cogine-ai/OpenUsageCN/commit/fe7dbe7a65a28b9ba0431d7d6df32238cb06af5c) 支持通过 Antigravity 官方 CLI 手动读取额度 by @lc708
+- [263328a](https://github.com/cogine-ai/OpenUsageCN/commit/263328a684673680e50f6b552a8697fee0f0b7b8) 停止用过期的 Antigravity 读数预测用量 by @lc708
+- [6b9176d](https://github.com/cogine-ai/OpenUsageCN/commit/6b9176d4bcd2705be30d40013e16dc779f2aa081) 切换凭据时隔离 OpenCode Go、DeepSeek 和 xAI 的用量 by @lc708
+- [3ed1948](https://github.com/cogine-ai/OpenUsageCN/commit/3ed1948099627bde98d8ea27d97b18393a359c74) 命令行批量刷新时及时保存已返回的用量 by @lc708
+- [17a68d8](https://github.com/cogine-ai/OpenUsageCN/commit/17a68d8cc807538a93a418877bdbbaaa6faddbfa) 保存或清除凭据失败时保留进行中的刷新 by @lc708
+- [8976e52](https://github.com/cogine-ai/OpenUsageCN/commit/8976e527924ee066e8ffcbba221a243566a7dc04) 升级后保持 MiMo 默认关闭 by @lc708
+- [f1abf2b](https://github.com/cogine-ai/OpenUsageCN/commit/f1abf2b98e6d7b9620bc937904a3b2af54a777f2) 刷新无法启动时清除固定指标的旧读数 by @lc708
+- [d2c5710](https://github.com/cogine-ai/OpenUsageCN/commit/d2c5710f40eafbe4bb0192aeecb56e445b958fc9) 补充用量面板和服务商页面的前后截图 by @lc708
+- [2909ef6](https://github.com/cogine-ai/OpenUsageCN/commit/2909ef630bed0af211284f5e730d4e941a6fbd06) 识别 OpenCode Go 旧版登录文件中的等长密钥替换 by @lc708
+- [b434564](https://github.com/cogine-ai/OpenUsageCN/commit/b43456408392245253660d4cee121a4f663c999e) 拒绝过期表单，延后清除旧用量 by @lc708
+- [d9d9fb7](https://github.com/cogine-ai/OpenUsageCN/commit/d9d9fb7589c7fb160591bfd52d0eb2ef7abdd5fe) DeepSeek 缺少工具调用次数时仍显示模型用量 by @lc708
+- [88c7b9a](https://github.com/cogine-ai/OpenUsageCN/commit/88c7b9a05a5bc98160a50f6c8f694d7aff4194e6) 防止旧表单覆盖 Ollama 原有连接的新凭据 by @lc708
+- [5ebd893](https://github.com/cogine-ai/OpenUsageCN/commit/5ebd893a3fb0f88d23d3240a7fe40ed6e0800e00) 重建缺失的配置文件时保留其他连接 by @lc708
+- [c51e44f](https://github.com/cogine-ai/OpenUsageCN/commit/c51e44f46c302bc59836eef3ce26b9ae64bf58fa) 切换 GitHub CLI 账号时分别处理 Copilot 登录等待 by @lc708
+- [c68c188](https://github.com/cogine-ai/OpenUsageCN/commit/c68c188a0f60e675a529ebf56b3d821bfed18645) 重新打开面板时显示后台完成的状态检查 by @lc708
+- [c014a49](https://github.com/cogine-ai/OpenUsageCN/commit/c014a495f6cef635c5029e3ff63caf585869f231) 保留用量和重置时间相同的不同 Kimi 额度窗口 by @lc708
+- [6e5dd5d](https://github.com/cogine-ai/OpenUsageCN/commit/6e5dd5dae8a43793f636e02ba79a567eee6bc7be) 补充 Muse 登录期间更改设置的回归测试 by @lc708
+- [06663fa](https://github.com/cogine-ai/OpenUsageCN/commit/06663fa01f9aeadfe19af8cb7f292c42b54896f9) 移走损坏的配置文件后允许重新保存设置 by @lc708
+- [dac77d1](https://github.com/cogine-ai/OpenUsageCN/commit/dac77d1bcba1f50d752a166e44de82a7fe7437f1) 跟踪多个 Copilot 登录时保留已有的等待状态 by @lc708
+
 ## v0.6.54
 
 ### Changes
