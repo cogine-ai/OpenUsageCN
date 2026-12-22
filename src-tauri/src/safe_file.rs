@@ -369,4 +369,14 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"original-credentials");
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn transient_windows_replace_errors_are_access_denied_or_sharing_violations() {
+        use std::io;
+        assert!(is_transient_windows_replace_error(&io::Error::from_raw_os_error(5)));
+        assert!(is_transient_windows_replace_error(&io::Error::from_raw_os_error(32)));
+        assert!(is_transient_windows_replace_error(&io::Error::from_raw_os_error(33)));
+        assert!(!is_transient_windows_replace_error(&io::Error::from_raw_os_error(2)));
+    }
 }

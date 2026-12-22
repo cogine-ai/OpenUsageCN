@@ -7,6 +7,10 @@ import { getEnabledPluginIds } from "@/lib/settings"
 import { getTrayIconSizePx, renderTrayBarsIcon } from "@/lib/tray-bars-icon"
 import { getTrayPrimaryBars, type TrayPrimaryBar } from "@/lib/tray-primary-progress"
 import { getTrayProviderText } from "@/lib/tray-provider-value"
+import {
+  isSameTraySettingsPreview,
+  type TraySettingsPreviewData,
+} from "@/lib/tray-settings-preview"
 import { useTrayPins, type TrayPinSettings } from "./use-tray-pins"
 import { renderTrayPinsIcon } from "@/lib/tray-pins-icon"
 import type { PluginState } from "@/hooks/app/types"
@@ -25,34 +29,14 @@ type UseTrayIconArgs = {
   activeView: string
 }
 
-export type TraySettingsPreview = {
+export type TraySettingsPreview = TraySettingsPreviewData & {
   pinSettings?: TrayPinSettings
-  bars: TrayPrimaryBar[]
-  providerBars: TrayPrimaryBar[]
-  providerIconUrl?: string
-  providerText: string
 }
 
 const EMPTY_TRAY_SETTINGS_PREVIEW: TraySettingsPreview = {
   bars: [],
   providerBars: [],
   providerText: "",
-}
-
-function isSameTraySettingsPreview(a: TraySettingsPreview, b: TraySettingsPreview): boolean {
-  if (a.providerIconUrl !== b.providerIconUrl) return false
-  if (a.providerText !== b.providerText) return false
-  if (a.bars.length !== b.bars.length) return false
-  if (a.providerBars.length !== b.providerBars.length) return false
-  for (let i = 0; i < a.bars.length; i += 1) {
-    if (a.bars[i]?.id !== b.bars[i]?.id) return false
-    if (a.bars[i]?.fraction !== b.bars[i]?.fraction) return false
-  }
-  for (let i = 0; i < a.providerBars.length; i += 1) {
-    if (a.providerBars[i]?.id !== b.providerBars[i]?.id) return false
-    if (a.providerBars[i]?.fraction !== b.providerBars[i]?.fraction) return false
-  }
-  return true
 }
 
 export function useTrayIcon({
