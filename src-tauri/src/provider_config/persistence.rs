@@ -136,12 +136,12 @@ fn change_at(
             .map_err(|err| format!("Failed to replace provider config: {err}")),
             None => login::create_if_missing(path, text.as_bytes(), None),
         };
-        let saved = match &legacy {
-            Some(legacy) => legacy.commit(write)?,
-            None => write()?,
-        };
+        let saved = write()?;
         if !saved {
             return Err(CONFIG_CHANGED.into());
+        }
+        if let Some(legacy) = legacy {
+            legacy.invalidate_after_write()?;
         }
     } else {
         crate::safe_file::write_text(path, &text)

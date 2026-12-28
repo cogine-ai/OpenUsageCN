@@ -145,6 +145,98 @@ fn ollama_original_settings_reject_old_edits_before_clearing_usage() {
 
 #[test]
 #[serial_test::serial]
+fn failed_ollama_legacy_config_save_preserves_usage_cache() {
+    use crate::local_http_api::cache::{self, CachedPluginSnapshot};
+    use crate::provider_config::view_for_plugin;
+
+    let config = Configuration::new();
+    let manifest: manifest::PluginManifest =
+        serde_json::from_str(include_str!("../../plugins/ollama/plugin.json")).unwrap();
+    let fields = manifest.config.unwrap().fields;
+    let id = "ollama";
+    let original = json!({"version":1,"providers":{id:{"source":"apiKey","apiKey":"original-key"}}});
+    std::fs::write(&config.path, original.to_string()).unwrap();
+    let accounts_path = config.path.with_file_name("ollama-accounts.json");
+    let accounts_before = json!({
+        "version": 1,
+        "revision": 0,
+        "projectionRevision": 0,
+        "legacy": {
+            "revision": 0,
+            "source": "apiKey",
+            "configured": true,
+            "snapshot": {
+                "providerId": id,
+                "displayName": "Ollama Cloud",
+                "iconUrl": "",
+                "plan": "Legacy Original",
+                "lines": []
+            },
+            "lastUpdatedAt": "2026-11-04T13:00:00Z"
+        },
+        "primary": {"mode": "legacy"},
+        "connections": []
+    });
+    std::fs::write(&accounts_path, accounts_before.to_string()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    cache::init_with_catalog(&dir.path(), &dir.path(), vec![id.into()], vec![], "test".into());
+    cache::replace_cached_account_projection(
+        id,
+        Some(CachedPluginSnapshot {
+            provider_id: id.into(),
+            display_name: "Ollama Cloud".into(),
+            plan: Some("Legacy Original".into()),
+            lines: vec![],
+            started_at: "2026-11-04T13:00:00Z".into(),
+            fetched_at: "2026-11-04T13:00:00Z".into(),
+            config_fingerprint: None,
+        }),
+    )
+    .unwrap();
+    cache::flush_cache().unwrap();
+    #[cfg(unix)]
+    let target = {
+        let target = config.path.parent().unwrap().join("p".repeat(240));
+        std::fs::rename(&config.path, &target).unwrap();
+        std::os::unix::fs::symlink(&target, &config.path).unwrap();
+        target
+    };
+    #[cfg(windows)]
+    let guard = {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&config.path)
+            .unwrap()
+    };
+    let revision = view_for_plugin(id, &fields).unwrap().revision.unwrap();
+    let change = ConfigChange::Save(HashMap::from([(
+        "apiKey".into(),
+        json!("replacement-key"),
+    )]));
+    let failed = crate::provider_config::apply_config_change(id, &fields, change, &revision);
+    #[cfg(unix)]
+    std::fs::rename(target, &config.path).unwrap();
+    #[cfg(windows)]
+    drop(guard);
+    assert!(
+        failed
+            .unwrap_err()
+            .contains("Failed to replace provider config")
+    );
+    let saved =
+        || serde_json::from_slice::<Value>(&std::fs::read(&config.path).unwrap()).unwrap();
+    assert_eq!(saved(), original);
+    assert_eq!(
+        cache::snapshot_for_provider(id).unwrap().plan.as_deref(),
+        Some("Legacy Original")
+    );
+    assert_eq!(std::fs::read(&accounts_path).unwrap(), accounts_before.to_string().as_bytes());
+}
+
+#[test]
+#[serial_test::serial]
 fn settings_observe_external_credentials_and_reject_old_edits() {
     let config = Configuration::new();
     let id = "deepseek";

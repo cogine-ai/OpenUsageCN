@@ -5,7 +5,9 @@ use model::{AccountError, DisplayIdentity, Record, StoredAccounts};
 fn with_legacy_configuration_change(
     work: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    LegacyConfigurationChange::lock()?.commit(work)
+    let guard = LegacyConfigurationChange::lock()?;
+    work()?;
+    guard.invalidate_after_write()
 }
 
 struct Fixture {

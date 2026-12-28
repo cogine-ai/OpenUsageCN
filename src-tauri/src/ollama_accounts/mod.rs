@@ -174,7 +174,7 @@ pub(crate) fn uses_legacy_primary() -> Result<bool, String> {
     Ok(store::read()?.primary == Primary::Legacy)
 }
 
-/// Keep the account lock across the credential check, invalidation and file replacement.
+/// Keep the account lock across the credential check, file replacement, and invalidation.
 pub(crate) struct LegacyConfigurationChange {
     _guard: store::StoreGuard<'static>,
 }
@@ -186,7 +186,8 @@ impl LegacyConfigurationChange {
         })
     }
 
-    pub(crate) fn commit<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    /// Clear the legacy usage snapshot after `providers.json` was replaced successfully.
+    pub(crate) fn invalidate_after_write(&self) -> Result<(), String> {
         let mut stored = store::read()?;
         stored.legacy.revision = stored
             .legacy
@@ -198,8 +199,7 @@ impl LegacyConfigurationChange {
         stored.legacy.last_updated_at = None;
         stored.legacy.error = None;
         let projection_changed = stored.primary == Primary::Legacy;
-        store::write(&mut stored, projection_changed)?;
-        write()
+        store::write(&mut stored, projection_changed)
     }
 }
 
