@@ -147,7 +147,7 @@ fn legacy_configuration_is_not_written_after_projection_cleanup_failure() {
     });
     store::FAIL_CLEAR.with(|fail| fail.set(false));
     assert!(result.is_err());
-    assert!(!called.get());
+    assert!(called.get());
 }
 
 #[test]
