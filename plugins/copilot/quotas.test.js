@@ -75,13 +75,36 @@ describe("Copilot quota refresh", () => {
     expect(ctx.host.http.request).toHaveBeenCalledTimes(2);
   });
 
-  it("honors a saved wait for the cached token when the CLI has no other login", () => {
+  it.each([
+    ["array", (wait) => [wait]],
+    ["legacy wait object", (wait) => wait],
+    ["legacy fingerprint map", (wait) => ({ [wait.fingerprint]: wait.until })],
+  ])("honors a saved wait from %s when the CLI has no other login", (_label, wrap) => {
     const wait = { fingerprint: ctx.host.crypto.sha256Hex("cached"), until: Date.now() + 60_000 };
-    ctx.host.fs.writeText(ctx.app.pluginDataDir + "/rate-limit.json", JSON.stringify(wait));
+    ctx.host.fs.writeText(ctx.app.pluginDataDir + "/rate-limit.json", JSON.stringify(wrap(wait)));
     ctx.host.keychain.readGenericPassword.mockImplementation((name) =>
       name === "OpenUsageCN-copilot" ? '{"token":"cached"}' : null,
     );
     ctx.host.http.request.mockReturnValue({ status: 200, bodyText: '{"copilot_plan":"pro"}' });
+    expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
+    expect(ctx.host.http.request).not.toHaveBeenCalled();
+  });
+
+  it("keeps independent legacy map waits per token fingerprint", () => {
+    const until = Date.now() + 60_000;
+    const map = {
+      [ctx.host.crypto.sha256Hex("cached")]: until,
+      [ctx.host.crypto.sha256Hex("alternative")]: until,
+    };
+    ctx.host.fs.writeText(ctx.app.pluginDataDir + "/rate-limit.json", JSON.stringify(map));
+    ctx.host.http.request.mockReturnValue({ status: 200, bodyText: '{"copilot_plan":"pro"}' });
+    ctx.host.keychain.readGenericPassword.mockImplementation((name) =>
+      name === "OpenUsageCN-copilot" ? '{"token":"cached"}' : null,
+    );
+    expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
+    ctx.host.keychain.readGenericPassword.mockImplementation((name) =>
+      name === "OpenUsageCN-copilot" ? null : "alternative",
+    );
     expect(() => plugin.probe(ctx)).toThrow("GitHub is limiting requests.");
     expect(ctx.host.http.request).not.toHaveBeenCalled();
   });
