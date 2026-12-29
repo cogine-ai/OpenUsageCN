@@ -102,10 +102,23 @@
     return Number.isFinite(time) && time > now && time <= now + 7 * 24 * 60 * 60 * 1000;
   }
 
+  function normalizeWaits(saved, now) {
+    if (!saved) return [];
+    if (Array.isArray(saved)) {
+      return saved.filter((wait) => validRetryTime(wait?.until, now));
+    }
+    if (typeof saved !== "object") return [];
+    // Older builds stored one wait object or a fingerprint map before multi-login arrays.
+    if (typeof saved.fingerprint === "string" && validRetryTime(saved.until, now)) {
+      return [{ fingerprint: saved.fingerprint, until: saved.until }];
+    }
+    return Object.entries(saved)
+      .filter(([, until]) => validRetryTime(until, now))
+      .map(([fingerprint, until]) => ({ fingerprint, until }));
+  }
+
   function activeWaits(ctx) {
-    const saved = readJson(ctx, ctx.app.pluginDataDir + "/rate-limit.json");
-    const now = Date.now();
-    return [].concat(saved || []).filter((wait) => validRetryTime(wait?.until, now));
+    return normalizeWaits(readJson(ctx, ctx.app.pluginDataDir + "/rate-limit.json"), Date.now());
   }
 
   function isWaiting(ctx, token, waits) {
